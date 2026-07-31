@@ -33,7 +33,7 @@ jobs:
         id: billing
         env:
           BILLING_PAT: ${{ secrets.BILLING_PAT }}
-          GITHUB_ORG: ${{ vars.GITHUB_ORG }}
+          ORG_SLUG: ${{ vars.ORG_SLUG }}
         run: |
           set -euo pipefail
 
@@ -42,8 +42,8 @@ jobs:
             exit 1
           fi
 
-          if [ -z "${GITHUB_ORG:-}" ]; then
-            echo "::error::Variable GITHUB_ORG não configurada (Settings → Variables)"
+          if [ -z "${ORG_SLUG:-}" ]; then
+            echo "::error::Variable ORG_SLUG não configurada (Settings → Variables)"
             exit 1
           fi
 
@@ -51,7 +51,7 @@ jobs:
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer ${BILLING_PAT}" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/orgs/${GITHUB_ORG}/settings/billing/actions")
+            "https://api.github.com/orgs/${ORG_SLUG}/settings/billing/actions")
 
           if [ "$HTTP_CODE" != "200" ]; then
             echo "::error::Billing API retornou HTTP ${HTTP_CODE}"
@@ -65,7 +65,7 @@ jobs:
           from datetime import datetime, timezone
           from pathlib import Path
 
-          org = os.environ["GITHUB_ORG"]
+          org = os.environ["ORG_SLUG"]
           raw = json.loads(Path("/tmp/billing.json").read_text())
 
           used = int(raw.get("total_minutes_used") or 0)

@@ -19,7 +19,7 @@ No repositório: **Settings → Secrets and variables → Actions**
 | Tipo | Nome | Valor |
 |------|------|--------|
 | Secret | `BILLING_PAT` | PAT classic de um owner/billing manager |
-| Variable | `GITHUB_ORG` | Slug da org (ex.: `minha-org`) |
+| Variable | `ORG_SLUG` | Slug da org (ex.: `minha-org`) |
 
 #### PAT classic
 
