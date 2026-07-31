@@ -52,17 +52,28 @@ jobs:
           YEAR=$(date -u +%Y)
           MONTH=$(date -u +%-m)
 
-          # Endpoint antigo /settings/billing/actions foi descontinuado.
-          # Usamos o usage summary da enhanced billing platform.
-          HTTP_CODE=$(curl -sS -o /tmp/billing.json -w "%{http_code}" \
+          # Summary (todos os produtos) + detail (por dia/repo)
+          HTTP_SUMMARY=$(curl -sS -o /tmp/billing-summary.json -w "%{http_code}" \
             -H "Accept: application/vnd.github+json" \
             -H "Authorization: Bearer ${BILLING_PAT}" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/organizations/${ORG_SLUG}/settings/billing/usage/summary?year=${YEAR}&month=${MONTH}&product=actions")
+            "https://api.github.com/organizations/${ORG_SLUG}/settings/billing/usage/summary?year=${YEAR}&month=${MONTH}")
 
-          if [ "$HTTP_CODE" != "200" ]; then
-            echo "::error::Billing usage API retornou HTTP ${HTTP_CODE}"
-            cat /tmp/billing.json || true
+          if [ "$HTTP_SUMMARY" != "200" ]; then
+            echo "::error::Billing usage/summary retornou HTTP ${HTTP_SUMMARY}"
+            cat /tmp/billing-summary.json || true
+            exit 1
+          fi
+
+          HTTP_DETAIL=$(curl -sS -o /tmp/billing-detail.json -w "%{http_code}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${BILLING_PAT}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/organizations/${ORG_SLUG}/settings/billing/usage?year=${YEAR}&month=${MONTH}")
+
+          if [ "$HTTP_DETAIL" != "200" ]; then
+            echo "::error::Billing usage (detail) retornou HTTP ${HTTP_DETAIL}"
+            cat /tmp/billing-detail.json || true
             exit 1
           fi
 
@@ -74,12 +85,19 @@ jobs:
           from pathlib import Path
 
           org = os.environ["ORG_SLUG"]
-          raw = json.loads(Path("/tmp/billing.json").read_text())
-          items = raw.get("usageItems") or []
+          summary = json.loads(Path("/tmp/billing-summary.json").read_text())
+          detail = json.loads(Path("/tmp/billing-detail.json").read_text())
+          items = summary.get("usageItems") or []
+          detail_items = detail.get("usageItems") or []
 
           def is_minutes(unit: str) -> bool:
               u = (unit or "").lower().replace(" ", "")
               return "minute" in u or u in {"min", "mins"}
+
+          def qty_of(item: dict) -> float:
+              if item.get("grossQuantity") is not None:
+                  return float(item["grossQuantity"])
+              return float(item.get("quantity") or 0)
 
           def bucket_for_sku(sku: str) -> str:
               s = (sku or "").lower()
@@ -91,33 +109,84 @@ jobs:
                   return "UBUNTU"
               return (sku or "OTHER").upper()
 
+          def label_sku(sku: str) -> str:
+              s = (sku or "").replace("_", " ").strip()
+              return s.title() if s else "Outro"
+
           used = 0.0
           paid = 0.0
           discounted = 0.0
-          net_amount = 0.0
+          actions_net_amount = 0.0
           breakdown: dict[str, float] = {}
+          services: list[dict] = []
 
           for item in items:
-              product = (item.get("product") or "").lower()
-              if product and product != "actions":
-                  continue
-              if not is_minutes(item.get("unitType") or ""):
-                  continue
+              product = str(item.get("product") or "Other")
+              sku = str(item.get("sku") or "unknown")
+              unit = str(item.get("unitType") or "")
+              q = qty_of(item)
+              net_q = float(item.get("netQuantity") or 0)
+              disc_q = float(item.get("discountQuantity") or 0)
+              net_amt = float(item.get("netAmount") or 0)
+              gross_amt = float(item.get("grossAmount") or 0)
 
-              qty = float(
-                  item.get("grossQuantity")
-                  if item.get("grossQuantity") is not None
-                  else item.get("quantity")
-                  or 0
+              services.append(
+                  {
+                      "product": product,
+                      "sku": sku,
+                      "label": f"{product} · {label_sku(sku)}",
+                      "unitType": unit,
+                      "quantity": round(q, 4),
+                      "netQuantity": round(net_q, 4),
+                      "netAmountUsd": round(net_amt, 4),
+                      "grossAmountUsd": round(gross_amt, 4),
+                  }
               )
-              net = float(item.get("netQuantity") or 0)
-              disc = float(item.get("discountQuantity") or 0)
-              used += qty
-              paid += net
-              discounted += disc
-              net_amount += float(item.get("netAmount") or 0)
-              key = bucket_for_sku(item.get("sku") or "")
-              breakdown[key] = breakdown.get(key, 0.0) + qty
+
+              if product.lower() == "actions" and is_minutes(unit):
+                  used += q
+                  paid += net_q
+                  discounted += disc_q
+                  actions_net_amount += net_amt
+                  key = bucket_for_sku(sku)
+                  breakdown[key] = breakdown.get(key, 0.0) + q
+
+          services.sort(key=lambda s: (-s["netAmountUsd"], -s["quantity"]))
+
+          by_product: dict[str, dict] = {}
+          for s in services:
+              p = s["product"]
+              bucket = by_product.setdefault(
+                  p, {"product": p, "netAmountUsd": 0.0, "skus": 0}
+              )
+              bucket["netAmountUsd"] += s["netAmountUsd"]
+              bucket["skus"] += 1
+          products = sorted(
+              [
+                  {
+                      "product": v["product"],
+                      "netAmountUsd": round(v["netAmountUsd"], 4),
+                      "skus": v["skus"],
+                  }
+                  for v in by_product.values()
+              ],
+              key=lambda x: -x["netAmountUsd"],
+          )
+
+          by_repo: dict[str, float] = {}
+          for item in detail_items:
+              if str(item.get("product") or "").lower() != "actions":
+                  continue
+              if not is_minutes(str(item.get("unitType") or "")):
+                  continue
+              repo = str(item.get("repositoryName") or "(sem repositório)")
+              by_repo[repo] = by_repo.get(repo, 0.0) + float(item.get("quantity") or 0)
+
+          top_repos = [
+              {"repository": name, "minutes": int(round(mins))}
+              for name, mins in sorted(by_repo.items(), key=lambda x: -x[1])[:12]
+              if mins > 0
+          ]
 
           used_i = int(round(used))
           paid_i = int(round(paid))
@@ -126,6 +195,7 @@ jobs:
           included = int(included_raw) if included_raw.isdigit() else 3000
           remaining = max(included - used_i, 0)
           percent = (used_i / included * 100) if included else 0.0
+          total_spend = round(sum(s["netAmountUsd"] for s in services), 4)
 
           now = datetime.now(timezone.utc)
           day = now.day
@@ -135,7 +205,6 @@ jobs:
               next_month = datetime(now.year, now.month + 1, 1, tzinfo=timezone.utc)
           month_start = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
           days_in_month = (next_month - month_start).days
-          # Actions (metered) reseta no 1º dia do mês seguinte, 00:00 UTC
           period_end = next_month
           days_until_reset = max((period_end.date() - now.date()).days, 0)
           expected = (day / days_in_month) * 100
@@ -156,10 +225,14 @@ jobs:
               "percentUsed": round(percent, 2),
               "totalPaidMinutesUsed": paid_i,
               "discountedMinutes": discounted_i,
-              "netAmountUsd": round(net_amount, 4),
+              "netAmountUsd": round(actions_net_amount, 4),
+              "totalSpendUsd": total_spend,
               "minutesUsedBreakdown": {
                   k: int(round(v)) for k, v in sorted(breakdown.items())
               },
+              "productsBySpend": products,
+              "servicesBySpend": services,
+              "topRepositories": top_repos,
               "period": {
                   "start": month_start.date().isoformat(),
                   "end": month_start.date().replace(day=days_in_month).isoformat(),

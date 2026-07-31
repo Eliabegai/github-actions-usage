@@ -1,16 +1,100 @@
 {
-  "fetchedAt": null,
-  "org": "—",
-  "totalMinutesUsed": 0,
-  "includedMinutes": 0,
+  "fetchedAt": "2026-07-31T13:53:03.885564+00:00",
+  "org": "appnextil",
+  "totalMinutesUsed": 3236,
+  "includedMinutes": 3000,
   "remainingMinutes": 0,
-  "percentUsed": 0,
-  "minutesUsedBreakdown": {},
-  "pace": {
-    "day": 1,
-    "daysInMonth": 31,
-    "expectedPercent": 0,
-    "status": "ok"
+  "percentUsed": 107.87,
+  "totalPaidMinutesUsed": 181,
+  "discountedMinutes": 3055,
+  "netAmountUsd": 1.086,
+  "totalSpendUsd": 32.1752,
+  "minutesUsedBreakdown": {
+    "UBUNTU": 3236
   },
-  "placeholder": true
+  "productsBySpend": [
+    {
+      "product": "Code Quality",
+      "netAmountUsd": 31.0892,
+      "skus": 2
+    },
+    {
+      "product": "Actions",
+      "netAmountUsd": 1.086,
+      "skus": 2
+    }
+  ],
+  "servicesBySpend": [
+    {
+      "product": "Code Quality",
+      "sku": "code_quality_licenses",
+      "label": "Code Quality \u00b7 Code Quality Licenses",
+      "unitType": "user-months",
+      "quantity": 1.9355,
+      "netQuantity": 1.9355,
+      "netAmountUsd": 19.3548,
+      "grossAmountUsd": 19.3548
+    },
+    {
+      "product": "Code Quality",
+      "sku": "code_quality_ai_unit",
+      "label": "Code Quality \u00b7 Code Quality Ai Unit",
+      "unitType": "ai-units",
+      "quantity": 1173.4416,
+      "netQuantity": 1173.4416,
+      "netAmountUsd": 11.7344,
+      "grossAmountUsd": 11.7344
+    },
+    {
+      "product": "Actions",
+      "sku": "actions_linux",
+      "label": "Actions \u00b7 Actions Linux",
+      "unitType": "minutes",
+      "quantity": 3236.0,
+      "netQuantity": 181.0,
+      "netAmountUsd": 1.086,
+      "grossAmountUsd": 19.416
+    },
+    {
+      "product": "Actions",
+      "sku": "actions_storage",
+      "label": "Actions \u00b7 Actions Storage",
+      "unitType": "gigabyte-hours",
+      "quantity": 5.1645,
+      "netQuantity": 0.0,
+      "netAmountUsd": 0.0,
+      "grossAmountUsd": 0.0017
+    }
+  ],
+  "topRepositories": [
+    {
+      "repository": "nextil-web-frontend",
+      "minutes": 1708
+    },
+    {
+      "repository": "nextil-web-backend",
+      "minutes": 1242
+    },
+    {
+      "repository": "ticket-nextil",
+      "minutes": 270
+    },
+    {
+      "repository": "nextil-web-frontend-adm",
+      "minutes": 16
+    }
+  ],
+  "period": {
+    "start": "2026-07-01",
+    "end": "2026-07-31",
+    "resetsAt": "2026-08-01T00:00:00+00:00",
+    "daysUntilReset": 1
+  },
+  "pace": {
+    "day": 31,
+    "daysInMonth": 31,
+    "expectedPercent": 100.0,
+    "status": "critical"
+  },
+  "placeholder": false
 }

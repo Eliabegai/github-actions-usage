@@ -31,6 +31,8 @@
     barExpected: document.getElementById("bar-expected"),
     barUsedLabel: document.getElementById("bar-used-label"),
     barExpectedLabel: document.getElementById("bar-expected-label"),
+    services: document.getElementById("services"),
+    repos: document.getElementById("repos"),
     breakdown: document.getElementById("breakdown"),
     btnRefresh: document.getElementById("btn-refresh"),
     btnSync: document.getElementById("btn-sync"),
@@ -40,8 +42,19 @@
     return new Intl.NumberFormat("pt-BR").format(Math.round(n));
   }
 
+  function formatDecimal(n, digits = 2) {
+    return new Intl.NumberFormat("pt-BR", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(Number(n) || 0);
+  }
+
   function formatPercent(n) {
     return `${Number(n).toFixed(1)}%`;
+  }
+
+  function formatUsd(n) {
+    return `US$ ${formatDecimal(n, 2)}`;
   }
 
   function formatDate(iso) {
@@ -105,6 +118,44 @@
     };
   }
 
+  function renderEmpty(listEl, message) {
+    listEl.innerHTML = "";
+    const li = document.createElement("li");
+    li.className = "breakdown-empty";
+    li.textContent = message;
+    listEl.appendChild(li);
+  }
+
+  function renderBarList(listEl, rows, getValue, formatRight) {
+    listEl.innerHTML = "";
+    if (!rows.length) {
+      renderEmpty(listEl, "Sem dados ainda");
+      return;
+    }
+    const max = Math.max(...rows.map(getValue), 1e-9);
+    for (const row of rows) {
+      const value = getValue(row);
+      const li = document.createElement("li");
+      li.innerHTML = `
+        <span class="os">${row.label}</span>
+        <span class="mini-track"><span class="mini-fill" style="width:${
+          (value / max) * 100
+        }%"></span></span>
+        <span class="mins">${formatRight(row)}</span>
+      `;
+      listEl.appendChild(li);
+    }
+  }
+
+  function unitHint(unitType, quantity) {
+    const u = (unitType || "").toLowerCase();
+    if (u.includes("minute")) return `${formatNumber(quantity)} min`;
+    if (u.includes("gigabyte")) return `${formatDecimal(quantity, 2)} GB·h`;
+    if (u.includes("ai")) return `${formatNumber(quantity)} AI`;
+    if (u.includes("user")) return `${formatDecimal(quantity, 2)} user·mês`;
+    return formatDecimal(quantity, 2);
+  }
+
   function render(data) {
     const included = Number(data.includedMinutes) || 0;
     const used = Number(data.totalMinutesUsed) || 0;
@@ -120,12 +171,11 @@
           : 0;
     const paid = Number(data.totalPaidMinutesUsed) || 0;
     const netUsd = Number(data.netAmountUsd);
+    const totalSpend = Number(data.totalSpendUsd);
     const period = data.period || computePeriod();
 
     const pace =
-      data.pace && data.pace.status
-        ? data.pace
-        : computePace(percentUsed);
+      data.pace && data.pace.status ? data.pace : computePace(percentUsed);
 
     const status = pace.status || "ok";
 
@@ -136,9 +186,13 @@
     const placeholder = data.placeholder
       ? " (placeholder — rode o workflow)"
       : "";
+    const spendHint =
+      Number.isFinite(totalSpend) && totalSpend > 0
+        ? ` · gasto total ~${formatUsd(totalSpend)}`
+        : "";
     els.metaLine.textContent = `Org ${org} · sincronizado em ${formatDate(
       data.fetchedAt
-    )}${placeholder}`;
+    )}${spendHint}${placeholder}`;
 
     els.used.textContent = formatNumber(used);
     els.included.textContent = formatNumber(included);
@@ -146,7 +200,7 @@
     els.percent.textContent = formatPercent(percentUsed);
     els.paid.textContent = formatNumber(paid);
     if (Number.isFinite(netUsd) && netUsd > 0) {
-      els.paidUnit.textContent = `min · ~US$ ${netUsd.toFixed(2)} no período`;
+      els.paidUnit.textContent = `min · ~${formatUsd(netUsd)} Actions`;
     } else {
       els.paidUnit.textContent = "minutos cobrados no período";
     }
@@ -190,35 +244,48 @@
       els.barUsed.style.background = "";
     }
 
-    const breakdown = data.minutesUsedBreakdown || {};
-    const entries = Object.entries(breakdown).filter(
-      ([, v]) => Number(v) > 0 || Object.keys(breakdown).length <= 4
+    const services = Array.isArray(data.servicesBySpend)
+      ? data.servicesBySpend
+      : [];
+    renderBarList(
+      els.services,
+      services.map((s) => ({
+        label: s.label || `${s.product} · ${s.sku}`,
+        netAmountUsd: Number(s.netAmountUsd) || 0,
+        quantity: Number(s.quantity) || 0,
+        unitType: s.unitType || "",
+      })),
+      (row) => Math.max(row.netAmountUsd, row.quantity * 1e-9),
+      (row) =>
+        `${formatUsd(row.netAmountUsd)} · ${unitHint(row.unitType, row.quantity)}`
     );
 
-    els.breakdown.innerHTML = "";
-    if (!entries.length) {
-      const li = document.createElement("li");
-      li.className = "breakdown-empty";
-      li.textContent = "Sem breakdown disponível";
-      els.breakdown.appendChild(li);
-      return;
-    }
+    const repos = Array.isArray(data.topRepositories)
+      ? data.topRepositories
+      : [];
+    renderBarList(
+      els.repos,
+      repos.map((r) => ({
+        label: r.repository || "(sem repositório)",
+        minutes: Number(r.minutes) || 0,
+      })),
+      (row) => row.minutes,
+      (row) => `${formatNumber(row.minutes)} min`
+    );
 
-    const max = Math.max(...entries.map(([, v]) => Number(v) || 0), 1);
-    for (const [key, value] of entries.sort(
-      (a, b) => Number(b[1]) - Number(a[1])
-    )) {
-      const mins = Number(value) || 0;
-      const li = document.createElement("li");
-      li.innerHTML = `
-        <span class="os">${OS_LABELS[key] || key}</span>
-        <span class="mini-track"><span class="mini-fill" style="width:${
-          (mins / max) * 100
-        }%"></span></span>
-        <span class="mins">${formatNumber(mins)} min</span>
-      `;
-      els.breakdown.appendChild(li);
-    }
+    const breakdown = data.minutesUsedBreakdown || {};
+    const entries = Object.entries(breakdown)
+      .filter(([, v]) => Number(v) > 0)
+      .sort((a, b) => Number(b[1]) - Number(a[1]));
+    renderBarList(
+      els.breakdown,
+      entries.map(([key, value]) => ({
+        label: OS_LABELS[key] || key,
+        minutes: Number(value) || 0,
+      })),
+      (row) => row.minutes,
+      (row) => `${formatNumber(row.minutes)} min`
+    );
   }
 
   async function loadUsage() {
@@ -241,22 +308,18 @@
 
   function setupSyncLink() {
     const { hostname, pathname } = window.location;
-    // username.github.io/repo/… → org/repo for actions URL
     if (hostname.endsWith("github.io")) {
       const user = hostname.replace(/\.github\.io$/, "");
       const parts = pathname.split("/").filter(Boolean);
       const repo = parts[0] || user;
-      const owner = user;
-      els.btnSync.href = `https://github.com/${owner}/${repo}/actions/workflows/update-and-deploy.yml`;
+      els.btnSync.href = `https://github.com/${user}/${repo}/actions/workflows/update-and-deploy.yml`;
       return;
     }
-    els.btnSync.href =
-      "https://github.com/settings/pages";
+    els.btnSync.href = "https://github.com/settings/pages";
     els.btnSync.title =
       "Configure SYNC_WORKFLOW_URL ou publique no GitHub Pages para o link correto";
   }
 
-  // Optional override via meta or query — keep simple: data attribute on body if set by deploy
   const syncOverride = document.body.dataset.syncWorkflowUrl;
   if (syncOverride) {
     els.btnSync.href = syncOverride;

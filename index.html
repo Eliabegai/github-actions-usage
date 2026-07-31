@@ -112,10 +112,26 @@
         </div>
       </section>
 
+      <section class="panel" aria-label="Breakdown por serviço">
+        <div class="panel-head">
+          <h2>Por serviço</h2>
+          <p>Ordenado por custo líquido (US$) no período</p>
+        </div>
+        <ul class="breakdown" id="services"></ul>
+      </section>
+
+      <section class="panel" aria-label="Breakdown por repositório">
+        <div class="panel-head">
+          <h2>Por repositório</h2>
+          <p>Minutos de Actions no mês</p>
+        </div>
+        <ul class="breakdown" id="repos"></ul>
+      </section>
+
       <section class="panel" aria-label="Breakdown por sistema">
         <div class="panel-head">
           <h2>Por runner</h2>
-          <p>Minutos brutos por SO (sem multiplicador de billing)</p>
+          <p>Minutos brutos por SO</p>
         </div>
         <ul class="breakdown" id="breakdown">
           <li class="breakdown-empty">Sem dados ainda</li>
@@ -123,10 +139,10 @@
       </section>
 
       <p class="footnote" id="footnote">
-        Dados publicados pelo workflow. “Pagos” = minutos cobrados no período
-        (API não informa valor de crédito pré-pago comprado). Actions reseta no
-        dia 1 de cada mês (00:00 UTC). “Atualizar na tela” só relê o JSON; para
-        buscar de novo na API, use “Sincronizar com GitHub”.
+        “Por serviço” usa usage/summary (Actions, Code Quality, etc.). “Por
+        repositório” usa usage detail. “Pagos” = minutos Actions cobrados. Reset
+        no dia 1 (00:00 UTC). “Atualizar na tela” só relê o JSON; para buscar de
+        novo na API, use “Sincronizar com GitHub”.
       </p>
     </main>
 
