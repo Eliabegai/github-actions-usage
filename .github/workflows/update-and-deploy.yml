@@ -93,6 +93,8 @@ jobs:
 
           used = 0.0
           paid = 0.0
+          discounted = 0.0
+          net_amount = 0.0
           breakdown: dict[str, float] = {}
 
           for item in items:
@@ -109,13 +111,17 @@ jobs:
                   or 0
               )
               net = float(item.get("netQuantity") or 0)
+              disc = float(item.get("discountQuantity") or 0)
               used += qty
               paid += net
+              discounted += disc
+              net_amount += float(item.get("netAmount") or 0)
               key = bucket_for_sku(item.get("sku") or "")
               breakdown[key] = breakdown.get(key, 0.0) + qty
 
           used_i = int(round(used))
           paid_i = int(round(paid))
+          discounted_i = int(round(discounted))
           included_raw = (os.environ.get("INCLUDED_MINUTES") or "").strip()
           included = int(included_raw) if included_raw.isdigit() else 3000
           remaining = max(included - used_i, 0)
@@ -129,6 +135,9 @@ jobs:
               next_month = datetime(now.year, now.month + 1, 1, tzinfo=timezone.utc)
           month_start = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
           days_in_month = (next_month - month_start).days
+          # Actions (metered) reseta no 1º dia do mês seguinte, 00:00 UTC
+          period_end = next_month
+          days_until_reset = max((period_end.date() - now.date()).days, 0)
           expected = (day / days_in_month) * 100
 
           if percent >= 90 or percent > expected * 1.5:
@@ -146,8 +155,16 @@ jobs:
               "remainingMinutes": remaining,
               "percentUsed": round(percent, 2),
               "totalPaidMinutesUsed": paid_i,
+              "discountedMinutes": discounted_i,
+              "netAmountUsd": round(net_amount, 4),
               "minutesUsedBreakdown": {
                   k: int(round(v)) for k, v in sorted(breakdown.items())
+              },
+              "period": {
+                  "start": month_start.date().isoformat(),
+                  "end": month_start.date().replace(day=days_in_month).isoformat(),
+                  "resetsAt": period_end.isoformat(),
+                  "daysUntilReset": days_until_reset,
               },
               "pace": {
                   "day": day,

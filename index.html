@@ -57,7 +57,7 @@
         <article class="metric">
           <p class="metric-label">Incluídos</p>
           <p class="metric-value" id="included">—</p>
-          <p class="metric-unit">minutos</p>
+          <p class="metric-unit">cota do plano</p>
         </article>
         <article class="metric">
           <p class="metric-label">Restantes</p>
@@ -68,6 +68,16 @@
           <p class="metric-label">Uso</p>
           <p class="metric-value" id="percent">—</p>
           <p class="metric-unit">da cota</p>
+        </article>
+        <article class="metric">
+          <p class="metric-label">Pagos</p>
+          <p class="metric-value" id="paid">—</p>
+          <p class="metric-unit" id="paid-unit">além da cota / desconto</p>
+        </article>
+        <article class="metric">
+          <p class="metric-label">Reseta em</p>
+          <p class="metric-value metric-value-sm" id="reset-date">—</p>
+          <p class="metric-unit" id="reset-unit">ciclo mensal (UTC)</p>
         </article>
       </section>
 
@@ -113,8 +123,10 @@
       </section>
 
       <p class="footnote" id="footnote">
-        Dados publicados pelo workflow. O botão “Atualizar na tela” só relê o JSON
-        já publicado; para buscar de novo na API, use “Sincronizar com GitHub”.
+        Dados publicados pelo workflow. “Pagos” = minutos cobrados no período
+        (API não informa valor de crédito pré-pago comprado). Actions reseta no
+        dia 1 de cada mês (00:00 UTC). “Atualizar na tela” só relê o JSON; para
+        buscar de novo na API, use “Sincronizar com GitHub”.
       </p>
     </main>
 

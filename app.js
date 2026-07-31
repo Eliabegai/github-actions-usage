@@ -22,6 +22,10 @@
     included: document.getElementById("included"),
     remaining: document.getElementById("remaining"),
     percent: document.getElementById("percent"),
+    paid: document.getElementById("paid"),
+    paidUnit: document.getElementById("paid-unit"),
+    resetDate: document.getElementById("reset-date"),
+    resetUnit: document.getElementById("reset-unit"),
     paceText: document.getElementById("pace-text"),
     barUsed: document.getElementById("bar-used"),
     barExpected: document.getElementById("bar-expected"),
@@ -50,13 +54,25 @@
     }).format(d);
   }
 
+  function formatDay(isoOrDate) {
+    if (!isoOrDate) return "—";
+    const d = new Date(
+      isoOrDate.length <= 10 ? `${isoOrDate}T00:00:00Z` : isoOrDate
+    );
+    if (Number.isNaN(d.getTime())) return isoOrDate;
+    return new Intl.DateTimeFormat("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(d);
+  }
+
   function computePace(percentUsed, now = new Date()) {
-    const day = now.getDate();
+    const day = now.getUTCDate();
     const daysInMonth = new Date(
-      now.getFullYear(),
-      now.getMonth() + 1,
-      0
-    ).getDate();
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 0)
+    ).getUTCDate();
     const expectedPercent = (day / daysInMonth) * 100;
     let status = "ok";
 
@@ -67,6 +83,26 @@
     }
 
     return { day, daysInMonth, expectedPercent, status };
+  }
+
+  function computePeriod(now = new Date()) {
+    const y = now.getUTCFullYear();
+    const m = now.getUTCMonth();
+    const daysInMonth = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    const start = new Date(Date.UTC(y, m, 1));
+    const end = new Date(Date.UTC(y, m, daysInMonth));
+    const resetsAt = new Date(Date.UTC(y, m + 1, 1));
+    const today = new Date(Date.UTC(y, m, now.getUTCDate()));
+    const daysUntilReset = Math.max(
+      Math.round((resetsAt - today) / 86400000),
+      0
+    );
+    return {
+      start: start.toISOString().slice(0, 10),
+      end: end.toISOString().slice(0, 10),
+      resetsAt: resetsAt.toISOString(),
+      daysUntilReset,
+    };
   }
 
   function render(data) {
@@ -82,6 +118,9 @@
         : included > 0
           ? (used / included) * 100
           : 0;
+    const paid = Number(data.totalPaidMinutesUsed) || 0;
+    const netUsd = Number(data.netAmountUsd);
+    const period = data.period || computePeriod();
 
     const pace =
       data.pace && data.pace.status
@@ -105,13 +144,34 @@
     els.included.textContent = formatNumber(included);
     els.remaining.textContent = formatNumber(remaining);
     els.percent.textContent = formatPercent(percentUsed);
+    els.paid.textContent = formatNumber(paid);
+    if (Number.isFinite(netUsd) && netUsd > 0) {
+      els.paidUnit.textContent = `min · ~US$ ${netUsd.toFixed(2)} no período`;
+    } else {
+      els.paidUnit.textContent = "minutos cobrados no período";
+    }
+
+    els.resetDate.textContent = formatDay(period.resetsAt);
+    const daysLeft = Number(period.daysUntilReset);
+    if (Number.isFinite(daysLeft)) {
+      els.resetUnit.textContent =
+        daysLeft === 0
+          ? "hoje (00:00 UTC) · ciclo mensal"
+          : daysLeft === 1
+            ? "amanhã (00:00 UTC) · ciclo mensal"
+            : `em ${daysLeft} dias (00:00 UTC)`;
+    } else {
+      els.resetUnit.textContent = "ciclo mensal (UTC)";
+    }
 
     const expected = Number(pace.expectedPercent) || 0;
-    els.paceText.textContent = `Dia ${pace.day} de ${
-      pace.daysInMonth
-    } · esperado ~${formatPercent(expected)} · real ${formatPercent(
-      percentUsed
-    )}`;
+    const periodLabel =
+      period.start && period.end
+        ? `${formatDay(period.start)} – ${formatDay(period.end)}`
+        : `Dia ${pace.day} de ${pace.daysInMonth}`;
+    els.paceText.textContent = `${periodLabel} · esperado ~${formatPercent(
+      expected
+    )} · real ${formatPercent(percentUsed)}`;
 
     const usedWidth = Math.min(percentUsed, 100);
     const expectedWidth = Math.min(expected, 100);
