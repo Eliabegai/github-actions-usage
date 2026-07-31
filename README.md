@@ -18,14 +18,22 @@ No repositório: **Settings → Secrets and variables → Actions**
 
 | Tipo | Nome | Valor |
 |------|------|--------|
-| Secret | `BILLING_PAT` | PAT classic de um owner/billing manager |
-| Variable | `ORG_SLUG` | Slug da org (ex.: `minha-org`) |
+| Secret | `BILLING_PAT` | PAT de um owner/billing manager da org |
+| Variable | `ORG_SLUG` | Slug da org (ex.: `appnextil`) |
+| Variable | `INCLUDED_MINUTES` | Cota mensal do plano (opcional; default `3000`) |
 
-#### PAT classic
+> Nomes de secret/variable **não podem** começar com `GITHUB_`.
 
-Em **GitHub → Settings → Developer settings → Personal access tokens → Tokens (classic)**:
+#### PAT
 
-- Escopos típicos: `read:org` (e o necessário para ler billing da org; a conta precisa ser admin/billing).
+A API antiga `/settings/billing/actions` foi **descontinuada**. O workflow usa:
+
+`GET /organizations/{org}/settings/billing/usage/summary?product=actions`
+
+Em **GitHub → Settings → Developer settings → Personal access tokens**:
+
+- Conta precisa ser **owner** ou **billing manager** da org.
+- Classic: escopos `read:org` (e permissão de billing); fine-grained: Administration da org (read).
 - Preferir token com expiração e rotação periódica.
 - **Não** use o `GITHUB_TOKEN` padrão do workflow — ele não acessa billing.
 
