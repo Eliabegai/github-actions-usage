@@ -1,0 +1,16 @@
+{
+  "fetchedAt": null,
+  "org": "—",
+  "totalMinutesUsed": 0,
+  "includedMinutes": 0,
+  "remainingMinutes": 0,
+  "percentUsed": 0,
+  "minutesUsedBreakdown": {},
+  "pace": {
+    "day": 1,
+    "daysInMonth": 31,
+    "expectedPercent": 0,
+    "status": "ok"
+  },
+  "placeholder": true
+}

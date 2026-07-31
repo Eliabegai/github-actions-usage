@@ -1,0 +1,149 @@
+name: Update usage and deploy Pages
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    paths:
+      - "index.html"
+      - "styles.css"
+      - "app.js"
+      - "data/**"
+      - ".github/workflows/update-and-deploy.yml"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch Actions billing
+        id: billing
+        env:
+          BILLING_PAT: ${{ secrets.BILLING_PAT }}
+          GITHUB_ORG: ${{ vars.GITHUB_ORG }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${BILLING_PAT:-}" ]; then
+            echo "::error::Secret BILLING_PAT não configurado"
+            exit 1
+          fi
+
+          if [ -z "${GITHUB_ORG:-}" ]; then
+            echo "::error::Variable GITHUB_ORG não configurada (Settings → Variables)"
+            exit 1
+          fi
+
+          HTTP_CODE=$(curl -sS -o /tmp/billing.json -w "%{http_code}" \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${BILLING_PAT}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/orgs/${GITHUB_ORG}/settings/billing/actions")
+
+          if [ "$HTTP_CODE" != "200" ]; then
+            echo "::error::Billing API retornou HTTP ${HTTP_CODE}"
+            cat /tmp/billing.json || true
+            exit 1
+          fi
+
+          python3 <<'PY'
+          import json
+          import os
+          from datetime import datetime, timezone
+          from pathlib import Path
+
+          org = os.environ["GITHUB_ORG"]
+          raw = json.loads(Path("/tmp/billing.json").read_text())
+
+          used = int(raw.get("total_minutes_used") or 0)
+          included = int(raw.get("included_minutes") or 0)
+          remaining = max(included - used, 0)
+          percent = (used / included * 100) if included else 0.0
+
+          now = datetime.now(timezone.utc)
+          day = now.day
+          # days in current month (UTC)
+          if now.month == 12:
+              next_month = datetime(now.year + 1, 1, 1, tzinfo=timezone.utc)
+          else:
+              next_month = datetime(now.year, now.month + 1, 1, tzinfo=timezone.utc)
+          month_start = datetime(now.year, now.month, 1, tzinfo=timezone.utc)
+          days_in_month = (next_month - month_start).days
+          expected = (day / days_in_month) * 100
+
+          if percent >= 90 or percent > expected * 1.5:
+              status = "critical"
+          elif percent > expected * 1.2:
+              status = "warning"
+          else:
+              status = "ok"
+
+          payload = {
+              "fetchedAt": now.isoformat(),
+              "org": org,
+              "totalMinutesUsed": used,
+              "includedMinutes": included,
+              "remainingMinutes": remaining,
+              "percentUsed": round(percent, 2),
+              "totalPaidMinutesUsed": int(raw.get("total_paid_minutes_used") or 0),
+              "minutesUsedBreakdown": raw.get("minutes_used_breakdown") or {},
+              "pace": {
+                  "day": day,
+                  "daysInMonth": days_in_month,
+                  "expectedPercent": round(expected, 2),
+                  "status": status,
+              },
+              "placeholder": False,
+          }
+
+          Path("data").mkdir(parents=True, exist_ok=True)
+          Path("data/usage.json").write_text(
+              json.dumps(payload, indent=2) + "\n", encoding="utf-8"
+          )
+          print(json.dumps(payload, indent=2))
+          PY
+
+      - name: Assemble site
+        env:
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          mkdir -p site/data
+          cp index.html styles.css app.js site/
+          cp data/usage.json site/data/usage.json
+
+          # Injeta URL do workflow no body para o botão "Sincronizar"
+          SYNC_URL="https://github.com/${REPO}/actions/workflows/update-and-deploy.yml"
+          sed -i "s|<body|<body data-sync-workflow-url=\"${SYNC_URL}\"|" site/index.html
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

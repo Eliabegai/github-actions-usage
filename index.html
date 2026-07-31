@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GitHub Actions — Minutos</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="bg" aria-hidden="true"></div>
+
+    <header class="header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <p class="eyebrow">Monitoramento</p>
+          <h1>GitHub Actions</h1>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" id="btn-refresh" class="btn btn-secondary">
+          Atualizar na tela
+        </button>
+        <a
+          id="btn-sync"
+          class="btn btn-primary"
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Sincronizar com GitHub
+        </a>
+      </div>
+    </header>
+
+    <main class="main">
+      <section class="hero-status" aria-live="polite">
+        <div class="status-pill" id="status-pill" data-status="ok">
+          <span class="status-dot"></span>
+          <span id="status-label">OK</span>
+        </div>
+        <p class="meta" id="meta-line">Carregando…</p>
+      </section>
+
+      <section class="metrics" aria-label="Resumo de minutos">
+        <article class="metric">
+          <p class="metric-label">Usados</p>
+          <p class="metric-value" id="used">—</p>
+          <p class="metric-unit">minutos</p>
+        </article>
+        <article class="metric">
+          <p class="metric-label">Incluídos</p>
+          <p class="metric-value" id="included">—</p>
+          <p class="metric-unit">minutos</p>
+        </article>
+        <article class="metric">
+          <p class="metric-label">Restantes</p>
+          <p class="metric-value" id="remaining">—</p>
+          <p class="metric-unit">minutos</p>
+        </article>
+        <article class="metric metric-accent">
+          <p class="metric-label">Uso</p>
+          <p class="metric-value" id="percent">—</p>
+          <p class="metric-unit">da cota</p>
+        </article>
+      </section>
+
+      <section class="panel" aria-label="Progresso da cota">
+        <div class="panel-head">
+          <h2>Cota do período</h2>
+          <p id="pace-text">—</p>
+        </div>
+        <div class="bars">
+          <div class="bar-block">
+            <div class="bar-labels">
+              <span>Uso real</span>
+              <span id="bar-used-label">0%</span>
+            </div>
+            <div class="bar-track">
+              <div class="bar-fill bar-fill-used" id="bar-used" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="bar-block">
+            <div class="bar-labels">
+              <span>Ritmo esperado no mês</span>
+              <span id="bar-expected-label">0%</span>
+            </div>
+            <div class="bar-track">
+              <div
+                class="bar-fill bar-fill-expected"
+                id="bar-expected"
+                style="width: 0%"
+              ></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-label="Breakdown por sistema">
+        <div class="panel-head">
+          <h2>Por runner</h2>
+          <p>Minutos brutos por SO (sem multiplicador de billing)</p>
+        </div>
+        <ul class="breakdown" id="breakdown">
+          <li class="breakdown-empty">Sem dados ainda</li>
+        </ul>
+      </section>
+
+      <p class="footnote" id="footnote">
+        Dados publicados pelo workflow. O botão “Atualizar na tela” só relê o JSON
+        já publicado; para buscar de novo na API, use “Sincronizar com GitHub”.
+      </p>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
