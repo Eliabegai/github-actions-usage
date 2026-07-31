@@ -3,3 +3,4 @@ site/
 *.log
 
 .env
+data/api-samples/
