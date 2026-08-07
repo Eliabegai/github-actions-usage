@@ -69,6 +69,7 @@ github-actions-usage/
 ├── index.html
 ├── styles.css
 ├── app.js
+├── favicon.svg
 ├── data/usage.json          # placeholder local; produção vem do workflow
 ├── .github/workflows/
 │   └── update-and-deploy.yml

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="GitHub Actions Usage">
+  <defs>
+    <linearGradient id="bg" x1="4" y1="2" x2="28" y2="30" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3d9cf0"/>
+      <stop offset="1" stop-color="#1a6bb5"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="8" fill="url(#bg)"/>
+  <!-- workflow / Actions loops -->
+  <path
+    fill="none"
+    stroke="#fff"
+    stroke-width="2.2"
+    stroke-linecap="round"
+    d="M10.5 12.5c0-2.2 1.8-4 4-4h1c2.5 0 4.5 2 4.5 4.5S18 17.5 15.5 17.5h-1c-2.5 0-4.5 2-4.5 4.5S12.5 26.5 15 26.5h1c2.2 0 4-1.8 4-4"
+  />
+  <circle cx="10.5" cy="12.5" r="1.7" fill="#041018"/>
+  <circle cx="21.5" cy="19.5" r="1.7" fill="#041018"/>
+  <!-- minutes tick -->
+  <path
+    fill="none"
+    stroke="#a8d4fa"
+    stroke-width="1.6"
+    stroke-linecap="round"
+    d="M22.5 9.5v3.2l2 1.2"
+  />
+</svg>
