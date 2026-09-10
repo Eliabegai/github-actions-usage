@@ -1,6 +1,6 @@
 # GitHub Actions Usage (GitHub Pages)
 
-Dashboard estático com minutos de GitHub Actions da organização: usados, incluídos, restantes, ritmo do mês e breakdown por runner.
+Dashboard estático com minutos de GitHub Actions da organização: usados, incluídos, restantes, ritmo do mês, **minutos por repositório**, minutos por dia e custo por produto.
 
 Os dados **não** são buscados no browser. Um workflow usa um PAT, gera `data/usage.json` e publica a pasta `site/` no **GitHub Pages**.
 
@@ -71,6 +71,7 @@ github-actions-usage/
 ├── app.js
 ├── favicon.svg
 ├── data/usage.json          # placeholder local; produção vem do workflow
+├── scripts/build-usage.py   # agrega summary + detail → usage.json
 ├── .github/workflows/
 │   └── update-and-deploy.yml
 └── README.md
@@ -86,7 +87,25 @@ python3 -m http.server 8080
 # http://localhost:8080
 ```
 
-Edite `data/usage.json` para simular números antes do primeiro deploy.
+Edite `data/usage.json` para simular números, ou regenere a partir de samples da API:
+
+```bash
+python3 scripts/fetch-billing-sample.py
+python3 scripts/build-usage.py \
+  --summary data/api-samples/appnextil__usage_summary_all.json \
+  --detail data/api-samples/appnextil__usage_detail.json \
+  --org appnextil \
+  --out data/usage.json
+```
+
+## Como ler o dashboard
+
+- **Quem gasta os minutos** — repositórios que consomem a cota de Actions. Badge `Cron diário` = gasto em quase todos os dias (schedule). Clique no nome para abrir a aba Actions do repo.
+- **Minutos por dia** — picos (deploys) vs piso constante (cron).
+- **Custo em US$** — o que entra na fatura. Code Quality é licença, não minutos.
+- **Por SKU** — Actions Linux / storage / licenças.
+
+A API de billing **não** devolve o workflow YAML. Para ver qual job gasta, abra o repositório no GitHub → Actions.
 
 ## Fora desta versão
 

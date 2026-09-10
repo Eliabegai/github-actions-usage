@@ -140,20 +140,36 @@
         </div>
       </section>
 
-      <section class="panel" aria-label="Breakdown por serviço">
+      <section class="panel panel-emphasis" aria-label="Minutos por repositório">
         <div class="panel-head">
-          <h2>Por serviço</h2>
-          <p>Ordenado por custo líquido (US$) no período</p>
+          <h2>Quem gasta os minutos</h2>
+          <p>Repositórios que consomem Actions no mês — clique para abrir o CI</p>
         </div>
-        <ul class="breakdown" id="services"></ul>
+        <ul class="breakdown breakdown-repos" id="repos"></ul>
       </section>
 
-      <section class="panel" aria-label="Breakdown por repositório">
+      <section class="panel" aria-label="Minutos por dia">
         <div class="panel-head">
-          <h2>Por repositório</h2>
-          <p>Minutos de Actions no mês</p>
+          <h2>Minutos por dia</h2>
+          <p>Expanda o dia para ver cada repositório</p>
         </div>
-        <ul class="breakdown" id="repos"></ul>
+        <div class="daily" id="daily"></div>
+      </section>
+
+      <section class="panel" aria-label="Custo por produto">
+        <div class="panel-head">
+          <h2>Custo em US$</h2>
+          <p>O que entra na fatura — distinto dos minutos incluídos</p>
+        </div>
+        <ul class="breakdown" id="products"></ul>
+      </section>
+
+      <section class="panel" aria-label="Breakdown por SKU">
+        <div class="panel-head">
+          <h2>Por SKU</h2>
+          <p>Actions Linux, storage, Code Quality, etc.</p>
+        </div>
+        <ul class="breakdown" id="services"></ul>
       </section>
 
       <section class="panel" aria-label="Breakdown por sistema">
@@ -167,10 +183,10 @@
       </section>
 
       <p class="footnote" id="footnote">
-        “Por serviço” usa usage/summary (Actions, Code Quality, etc.). “Por
-        repositório” usa usage detail. “Pagos” = minutos Actions cobrados. Reset
-        no dia 1 (00:00 UTC). “Atualizar na tela” só relê o JSON; para buscar de
-        novo na API, use “Sincronizar com GitHub”.
+        Minutos vêm do usage detail (por repositório e por dia). SKUs vêm do
+        summary. Code Quality é licença (US$), não minutos. “Pagos” = minutos
+        Actions além da cota. Reset no dia 1 (00:00 UTC). “Atualizar na tela”
+        só relê o JSON; para buscar de novo na API, use “Sincronizar com GitHub”.
       </p>
     </main>
 

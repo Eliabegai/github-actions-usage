@@ -5,6 +5,12 @@
     critical: "Crítico",
   };
 
+  const PATTERN_LABELS = {
+    daily: "Cron diário",
+    weekday: "Dias úteis",
+    burst: "Sob demanda",
+  };
+
   const OS_LABELS = {
     UBUNTU: "Ubuntu",
     LINUX: "Linux",
@@ -32,7 +38,9 @@
     barUsedLabel: document.getElementById("bar-used-label"),
     barExpectedLabel: document.getElementById("bar-expected-label"),
     services: document.getElementById("services"),
+    products: document.getElementById("products"),
     repos: document.getElementById("repos"),
+    daily: document.getElementById("daily"),
     breakdown: document.getElementById("breakdown"),
     btnRefresh: document.getElementById("btn-refresh"),
     btnSync: document.getElementById("btn-sync"),
@@ -126,24 +134,208 @@
     listEl.appendChild(li);
   }
 
-  function renderBarList(listEl, rows, getValue, formatRight) {
+  function renderBarList(listEl, rows, getValue, formatRight, options) {
     listEl.innerHTML = "";
     if (!rows.length) {
       renderEmpty(listEl, "Sem dados ainda");
       return;
     }
     const max = Math.max(...rows.map(getValue), 1e-9);
+    const hrefOf = options && options.hrefOf;
+    const badgeOf = options && options.badgeOf;
     for (const row of rows) {
       const value = getValue(row);
       const li = document.createElement("li");
-      li.innerHTML = `
-        <span class="os">${row.label}</span>
-        <span class="mini-track"><span class="mini-fill" style="width:${
-          (value / max) * 100
-        }%"></span></span>
-        <span class="mins">${formatRight(row)}</span>
-      `;
+      const label = document.createElement("span");
+      label.className = "os";
+      if (hrefOf && hrefOf(row)) {
+        const a = document.createElement("a");
+        a.href = hrefOf(row);
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = row.label;
+        label.appendChild(a);
+      } else {
+        label.textContent = row.label;
+      }
+      if (badgeOf && badgeOf(row)) {
+        const badge = document.createElement("span");
+        badge.className = "pattern";
+        badge.dataset.pattern = row.pattern || "";
+        badge.textContent = badgeOf(row);
+        label.appendChild(badge);
+      }
+      const track = document.createElement("span");
+      track.className = "mini-track";
+      const fill = document.createElement("span");
+      fill.className = "mini-fill";
+      fill.style.width = `${(value / max) * 100}%`;
+      track.appendChild(fill);
+      const mins = document.createElement("span");
+      mins.className = "mins";
+      mins.textContent = formatRight(row);
+      li.appendChild(label);
+      li.appendChild(track);
+      li.appendChild(mins);
       listEl.appendChild(li);
+    }
+  }
+
+  function formatTimeUtc(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return "";
+    return new Intl.DateTimeFormat("pt-BR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "UTC",
+    }).format(d);
+  }
+
+  function dayRepositories(day) {
+    if (Array.isArray(day.repositories) && day.repositories.length) {
+      return day.repositories.map((r) => ({
+        repository: r.repository || "(sem repositório)",
+        minutes: Number(r.minutes) || 0,
+        percent: Number(r.percent) || 0,
+        htmlUrl: r.htmlUrl || "",
+        sku: r.sku || "",
+        recordedAt: r.recordedAt || "",
+      }));
+    }
+    return Object.entries(day.byRepository || {})
+      .map(([repository, minutes]) => ({
+        repository,
+        minutes: Number(minutes) || 0,
+        percent: 0,
+        htmlUrl: "",
+        sku: "",
+        recordedAt: "",
+      }))
+      .sort((a, b) => b.minutes - a.minutes);
+  }
+
+  function renderDaily(listEl, days, org) {
+    listEl.innerHTML = "";
+    if (!days.length) {
+      const empty = document.createElement("p");
+      empty.className = "breakdown-empty";
+      empty.textContent = "Sem dados ainda";
+      listEl.appendChild(empty);
+      return;
+    }
+    const max = Math.max(...days.map((d) => Number(d.minutes) || 0), 1);
+    const peak = Math.max(...days.map((d) => Number(d.minutes) || 0));
+    const weekdayPt = {
+      Mon: "seg",
+      Tue: "ter",
+      Wed: "qua",
+      Thu: "qui",
+      Fri: "sex",
+      Sat: "sáb",
+      Sun: "dom",
+    };
+    for (const day of days) {
+      const minutes = Number(day.minutes) || 0;
+      const dateLabel = formatDay(day.date).slice(0, 5);
+      const wk = weekdayPt[day.weekday] || day.weekday || "";
+      const repos = dayRepositories(day);
+      const details = document.createElement("details");
+      details.className = "daily-item";
+      if (minutes === peak) details.open = true;
+
+      const summary = document.createElement("summary");
+      const dateEl = document.createElement("span");
+      dateEl.className = "daily-date";
+      dateEl.appendChild(document.createTextNode(`${dateLabel} `));
+      const wkEl = document.createElement("em");
+      wkEl.textContent = wk;
+      dateEl.appendChild(wkEl);
+
+      const track = document.createElement("span");
+      track.className = "mini-track";
+      const fill = document.createElement("span");
+      fill.className = "mini-fill";
+      fill.style.width = `${(minutes / max) * 100}%`;
+      track.appendChild(fill);
+
+      const mins = document.createElement("span");
+      mins.className = "mins";
+      mins.textContent = `${formatNumber(minutes)} min`;
+
+      const hint = document.createElement("span");
+      hint.className = "daily-hint";
+      const top = repos[0];
+      const extra = Math.max(repos.length - 1, 0);
+      if (top) {
+        hint.textContent =
+          extra > 0
+            ? `${top.repository} ${formatNumber(top.minutes)} · +${extra}`
+            : `${top.repository} ${formatNumber(top.minutes)}`;
+      }
+
+      const chevron = document.createElement("span");
+      chevron.className = "daily-chevron";
+      chevron.setAttribute("aria-hidden", "true");
+
+      summary.appendChild(dateEl);
+      summary.appendChild(track);
+      summary.appendChild(mins);
+      summary.appendChild(hint);
+      summary.appendChild(chevron);
+
+      const body = document.createElement("ul");
+      body.className = "daily-repos";
+      const repoMax = Math.max(...repos.map((r) => r.minutes), 1);
+      for (const repo of repos) {
+        const li = document.createElement("li");
+        const name = document.createElement("span");
+        name.className = "os";
+        const href =
+          repo.htmlUrl ||
+          (org && repo.repository !== "(sem repositório)"
+            ? `https://github.com/${org}/${repo.repository}/actions`
+            : "");
+        if (href) {
+          const a = document.createElement("a");
+          a.href = href;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.textContent = repo.repository;
+          name.appendChild(a);
+        } else {
+          name.textContent = repo.repository;
+        }
+        const meta = document.createElement("span");
+        meta.className = "daily-repo-meta";
+        const parts = [];
+        if (repo.sku) parts.push(repo.sku);
+        if (repo.recordedAt) parts.push(`${formatTimeUtc(repo.recordedAt)} UTC`);
+        meta.textContent = parts.join(" · ");
+        if (parts.length) name.appendChild(meta);
+
+        const repoTrack = document.createElement("span");
+        repoTrack.className = "mini-track";
+        const repoFill = document.createElement("span");
+        repoFill.className = "mini-fill";
+        repoFill.style.width = `${(repo.minutes / repoMax) * 100}%`;
+        repoTrack.appendChild(repoFill);
+
+        const repoMins = document.createElement("span");
+        repoMins.className = "mins";
+        repoMins.textContent = repo.percent
+          ? `${formatNumber(repo.minutes)} min · ${formatPercent(repo.percent)}`
+          : `${formatNumber(repo.minutes)} min`;
+
+        li.appendChild(name);
+        li.appendChild(repoTrack);
+        li.appendChild(repoMins);
+        body.appendChild(li);
+      }
+
+      details.appendChild(summary);
+      details.appendChild(body);
+      listEl.appendChild(details);
     }
   }
 
@@ -244,6 +436,19 @@
       els.barUsed.style.background = "";
     }
 
+    const products = Array.isArray(data.productsBySpend)
+      ? data.productsBySpend
+      : [];
+    renderBarList(
+      els.products,
+      products.map((p) => ({
+        label: p.product || "Outro",
+        netAmountUsd: Number(p.netAmountUsd) || 0,
+      })),
+      (row) => row.netAmountUsd,
+      (row) => formatUsd(row.netAmountUsd)
+    );
+
     const services = Array.isArray(data.servicesBySpend)
       ? data.servicesBySpend
       : [];
@@ -268,9 +473,25 @@
       repos.map((r) => ({
         label: r.repository || "(sem repositório)",
         minutes: Number(r.minutes) || 0,
+        percent: Number(r.percent) || 0,
+        htmlUrl: r.htmlUrl || "",
+        pattern: r.pattern || "",
       })),
       (row) => row.minutes,
-      (row) => `${formatNumber(row.minutes)} min`
+      (row) =>
+        row.percent
+          ? `${formatNumber(row.minutes)} min · ${formatPercent(row.percent)}`
+          : `${formatNumber(row.minutes)} min`,
+      {
+        hrefOf: (row) => row.htmlUrl,
+        badgeOf: (row) => PATTERN_LABELS[row.pattern] || "",
+      }
+    );
+
+    renderDaily(
+      els.daily,
+      Array.isArray(data.dailyMinutes) ? data.dailyMinutes : [],
+      org
     );
 
     const breakdown = data.minutesUsedBreakdown || {};

@@ -1,26 +1,26 @@
 {
-  "fetchedAt": "2026-07-31T13:53:03.885564+00:00",
+  "fetchedAt": "2026-09-10T20:12:14.564542+00:00",
   "org": "appnextil",
-  "totalMinutesUsed": 3236,
+  "totalMinutesUsed": 1269,
   "includedMinutes": 3000,
-  "remainingMinutes": 0,
-  "percentUsed": 107.87,
-  "totalPaidMinutesUsed": 181,
-  "discountedMinutes": 3055,
-  "netAmountUsd": 1.086,
-  "totalSpendUsd": 32.1752,
+  "remainingMinutes": 1731,
+  "percentUsed": 42.3,
+  "totalPaidMinutesUsed": 0,
+  "discountedMinutes": 1269,
+  "netAmountUsd": 0.0,
+  "totalSpendUsd": 10.0,
   "minutesUsedBreakdown": {
-    "UBUNTU": 3236
+    "UBUNTU": 1269
   },
   "productsBySpend": [
     {
       "product": "Code Quality",
-      "netAmountUsd": 31.0892,
-      "skus": 2
+      "netAmountUsd": 10.0,
+      "skus": 1
     },
     {
       "product": "Actions",
-      "netAmountUsd": 1.086,
+      "netAmountUsd": 0.0,
       "skus": 2
     }
   ],
@@ -30,71 +30,504 @@
       "sku": "code_quality_licenses",
       "label": "Code Quality \u00b7 Code Quality Licenses",
       "unitType": "user-months",
-      "quantity": 1.9355,
-      "netQuantity": 1.9355,
-      "netAmountUsd": 19.3548,
-      "grossAmountUsd": 19.3548
-    },
-    {
-      "product": "Code Quality",
-      "sku": "code_quality_ai_unit",
-      "label": "Code Quality \u00b7 Code Quality Ai Unit",
-      "unitType": "ai-units",
-      "quantity": 1173.4416,
-      "netQuantity": 1173.4416,
-      "netAmountUsd": 11.7344,
-      "grossAmountUsd": 11.7344
+      "quantity": 1.0,
+      "netQuantity": 1.0,
+      "netAmountUsd": 10.0,
+      "grossAmountUsd": 10.0,
+      "isMinutes": false
     },
     {
       "product": "Actions",
       "sku": "actions_linux",
       "label": "Actions \u00b7 Actions Linux",
       "unitType": "minutes",
-      "quantity": 3236.0,
-      "netQuantity": 181.0,
-      "netAmountUsd": 1.086,
-      "grossAmountUsd": 19.416
+      "quantity": 1269.0,
+      "netQuantity": 0.0,
+      "netAmountUsd": 0.0,
+      "grossAmountUsd": 7.614,
+      "isMinutes": true
     },
     {
       "product": "Actions",
       "sku": "actions_storage",
       "label": "Actions \u00b7 Actions Storage",
       "unitType": "gigabyte-hours",
-      "quantity": 5.1645,
+      "quantity": 9.29,
       "netQuantity": 0.0,
       "netAmountUsd": 0.0,
-      "grossAmountUsd": 0.0017
+      "grossAmountUsd": 0.0031,
+      "isMinutes": false
     }
   ],
   "topRepositories": [
     {
       "repository": "nextil-web-frontend",
-      "minutes": 1708
+      "minutes": 634,
+      "percent": 50.0,
+      "htmlUrl": "https://github.com/appnextil/nextil-web-frontend/actions",
+      "daysActive": 7,
+      "pattern": "weekday"
     },
     {
       "repository": "nextil-web-backend",
-      "minutes": 1242
+      "minutes": 551,
+      "percent": 43.4,
+      "htmlUrl": "https://github.com/appnextil/nextil-web-backend/actions",
+      "daysActive": 7,
+      "pattern": "weekday"
+    },
+    {
+      "repository": "github-actions-usage",
+      "minutes": 60,
+      "percent": 4.7,
+      "htmlUrl": "https://github.com/appnextil/github-actions-usage/actions",
+      "daysActive": 10,
+      "pattern": "daily"
     },
     {
       "repository": "ticket-nextil",
-      "minutes": 270
+      "minutes": 20,
+      "percent": 1.6,
+      "htmlUrl": "https://github.com/appnextil/ticket-nextil/actions",
+      "daysActive": 10,
+      "pattern": "daily"
     },
     {
       "repository": "nextil-web-frontend-adm",
-      "minutes": 16
+      "minutes": 4,
+      "percent": 0.3,
+      "htmlUrl": "https://github.com/appnextil/nextil-web-frontend-adm/actions",
+      "daysActive": 2,
+      "pattern": "burst"
+    }
+  ],
+  "dailyMinutes": [
+    {
+      "date": "2026-09-01",
+      "weekday": "Tue",
+      "minutes": 31,
+      "byRepository": {
+        "nextil-web-backend": 12,
+        "nextil-web-frontend": 11,
+        "github-actions-usage": 6,
+        "ticket-nextil": 2
+      },
+      "repositories": [
+        {
+          "repository": "nextil-web-backend",
+          "minutes": 12,
+          "percent": 38.7,
+          "htmlUrl": "https://github.com/appnextil/nextil-web-backend/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-01T12:34:15Z"
+        },
+        {
+          "repository": "nextil-web-frontend",
+          "minutes": 11,
+          "percent": 35.5,
+          "htmlUrl": "https://github.com/appnextil/nextil-web-frontend/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-01T12:39:24Z"
+        },
+        {
+          "repository": "github-actions-usage",
+          "minutes": 6,
+          "percent": 19.4,
+          "htmlUrl": "https://github.com/appnextil/github-actions-usage/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-01T02:32:18Z"
+        },
+        {
+          "repository": "ticket-nextil",
+          "minutes": 2,
+          "percent": 6.5,
+          "htmlUrl": "https://github.com/appnextil/ticket-nextil/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-01T04:10:41Z"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-02",
+      "weekday": "Wed",
+      "minutes": 109,
+      "byRepository": {
+        "nextil-web-frontend": 69,
+        "nextil-web-backend": 32,
+        "github-actions-usage": 6,
+        "ticket-nextil": 2
+      },
+      "repositories": [
+        {
+          "repository": "nextil-web-frontend",
+          "minutes": 69,
+          "percent": 63.3,
+          "htmlUrl": "https://github.com/appnextil/nextil-web-frontend/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-02T11:54:57Z"
+        },
+        {
+          "repository": "nextil-web-backend",
+          "minutes": 32,
+          "percent": 29.4,
+          "htmlUrl": "https://github.com/appnextil/nextil-web-backend/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-02T11:54:20Z"
+        },
+        {
+          "repository": "github-actions-usage",
+          "minutes": 6,
+          "percent": 5.5,
+          "htmlUrl": "https://github.com/appnextil/github-actions-usage/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-02T01:53:06Z"
+        },
+        {
+          "repository": "ticket-nextil",
+          "minutes": 2,
+          "percent": 1.8,
+          "htmlUrl": "https://github.com/appnextil/ticket-nextil/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-02T03:32:59Z"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-03",
+      "weekday": "Thu",
+      "minutes": 165,
+      "byRepository": {
+        "nextil-web-frontend": 84,
+        "nextil-web-backend": 71,
+        "github-actions-usage": 6,
+        "ticket-nextil": 2,
+        "nextil-web-frontend-adm": 2
+      },
+      "repositories": [
+        {
+          "repository": "nextil-web-frontend",
+          "minutes": 84,
+          "percent": 50.9,
+          "htmlUrl": "https://github.com/appnextil/nextil-web-frontend/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-03T16:24:47Z"
+        },
+        {
+          "repository": "nextil-web-backend",
+          "minutes": 71,
+          "percent": 43.0,
+          "htmlUrl": "https://github.com/appnextil/nextil-web-backend/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-03T11:53:21Z"
+        },
+        {
+          "repository": "github-actions-usage",
+          "minutes": 6,
+          "percent": 3.6,
+          "htmlUrl": "https://github.com/appnextil/github-actions-usage/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-03T01:59:02Z"
+        },
+        {
+          "repository": "ticket-nextil",
+          "minutes": 2,
+          "percent": 1.2,
+          "htmlUrl": "https://github.com/appnextil/ticket-nextil/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-03T03:33:19Z"
+        },
+        {
+          "repository": "nextil-web-frontend-adm",
+          "minutes": 2,
+          "percent": 1.2,
+          "htmlUrl": "https://github.com/appnextil/nextil-web-frontend-adm/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-03T06:57:24Z"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-04",
+      "weekday": "Fri",
+      "minutes": 227,
+      "byRepository": {
+        "nextil-web-backend": 112,
+        "nextil-web-frontend": 107,
+        "github-actions-usage": 6,
+        "ticket-nextil": 2
+      },
+      "repositories": [
+        {
+          "repository": "nextil-web-backend",
+          "minutes": 112,
+          "percent": 49.3,
+          "htmlUrl": "https://github.com/appnextil/nextil-web-backend/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-04T11:38:12Z"
+        },
+        {
+          "repository": "nextil-web-frontend",
+          "minutes": 107,
+          "percent": 47.1,
+          "htmlUrl": "https://github.com/appnextil/nextil-web-frontend/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-04T11:41:08Z"
+        },
+        {
+          "repository": "github-actions-usage",
+          "minutes": 6,
+          "percent": 2.6,
+          "htmlUrl": "https://github.com/appnextil/github-actions-usage/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-04T01:53:58Z"
+        },
+        {
+          "repository": "ticket-nextil",
+          "minutes": 2,
+          "percent": 0.9,
+          "htmlUrl": "https://github.com/appnextil/ticket-nextil/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-04T03:32:51Z"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-05",
+      "weekday": "Sat",
+      "minutes": 8,
+      "byRepository": {
+        "github-actions-usage": 6,
+        "ticket-nextil": 2
+      },
+      "repositories": [
+        {
+          "repository": "github-actions-usage",
+          "minutes": 6,
+          "percent": 75.0,
+          "htmlUrl": "https://github.com/appnextil/github-actions-usage/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-05T01:54:57Z"
+        },
+        {
+          "repository": "ticket-nextil",
+          "minutes": 2,
+          "percent": 25.0,
+          "htmlUrl": "https://github.com/appnextil/ticket-nextil/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-05T03:33:27Z"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-06",
+      "weekday": "Sun",
+      "minutes": 8,
+      "byRepository": {
+        "github-actions-usage": 6,
+        "ticket-nextil": 2
+      },
+      "repositories": [
+        {
+          "repository": "github-actions-usage",
+          "minutes": 6,
+          "percent": 75.0,
+          "htmlUrl": "https://github.com/appnextil/github-actions-usage/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-06T01:49:37Z"
+        },
+        {
+          "repository": "ticket-nextil",
+          "minutes": 2,
+          "percent": 25.0,
+          "htmlUrl": "https://github.com/appnextil/ticket-nextil/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-06T03:34:31Z"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-07",
+      "weekday": "Mon",
+      "minutes": 8,
+      "byRepository": {
+        "github-actions-usage": 6,
+        "ticket-nextil": 2
+      },
+      "repositories": [
+        {
+          "repository": "github-actions-usage",
+          "minutes": 6,
+          "percent": 75.0,
+          "htmlUrl": "https://github.com/appnextil/github-actions-usage/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-07T01:46:34Z"
+        },
+        {
+          "repository": "ticket-nextil",
+          "minutes": 2,
+          "percent": 25.0,
+          "htmlUrl": "https://github.com/appnextil/ticket-nextil/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-07T03:34:34Z"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-08",
+      "weekday": "Tue",
+      "minutes": 138,
+      "byRepository": {
+        "nextil-web-frontend": 84,
+        "nextil-web-backend": 46,
+        "github-actions-usage": 6,
+        "ticket-nextil": 2
+      },
+      "repositories": [
+        {
+          "repository": "nextil-web-frontend",
+          "minutes": 84,
+          "percent": 60.9,
+          "htmlUrl": "https://github.com/appnextil/nextil-web-frontend/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-08T11:44:08Z"
+        },
+        {
+          "repository": "nextil-web-backend",
+          "minutes": 46,
+          "percent": 33.3,
+          "htmlUrl": "https://github.com/appnextil/nextil-web-backend/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-08T11:34:21Z"
+        },
+        {
+          "repository": "github-actions-usage",
+          "minutes": 6,
+          "percent": 4.3,
+          "htmlUrl": "https://github.com/appnextil/github-actions-usage/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-08T01:57:57Z"
+        },
+        {
+          "repository": "ticket-nextil",
+          "minutes": 2,
+          "percent": 1.4,
+          "htmlUrl": "https://github.com/appnextil/ticket-nextil/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-08T03:39:28Z"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-09",
+      "weekday": "Wed",
+      "minutes": 253,
+      "byRepository": {
+        "nextil-web-frontend": 150,
+        "nextil-web-backend": 93,
+        "github-actions-usage": 6,
+        "ticket-nextil": 2,
+        "nextil-web-frontend-adm": 2
+      },
+      "repositories": [
+        {
+          "repository": "nextil-web-frontend",
+          "minutes": 150,
+          "percent": 59.3,
+          "htmlUrl": "https://github.com/appnextil/nextil-web-frontend/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-09T00:08:08Z"
+        },
+        {
+          "repository": "nextil-web-backend",
+          "minutes": 93,
+          "percent": 36.8,
+          "htmlUrl": "https://github.com/appnextil/nextil-web-backend/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-09T00:53:39Z"
+        },
+        {
+          "repository": "github-actions-usage",
+          "minutes": 6,
+          "percent": 2.4,
+          "htmlUrl": "https://github.com/appnextil/github-actions-usage/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-09T02:03:03Z"
+        },
+        {
+          "repository": "ticket-nextil",
+          "minutes": 2,
+          "percent": 0.8,
+          "htmlUrl": "https://github.com/appnextil/ticket-nextil/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-09T03:44:38Z"
+        },
+        {
+          "repository": "nextil-web-frontend-adm",
+          "minutes": 2,
+          "percent": 0.8,
+          "htmlUrl": "https://github.com/appnextil/nextil-web-frontend-adm/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-09T07:50:23Z"
+        }
+      ]
+    },
+    {
+      "date": "2026-09-10",
+      "weekday": "Thu",
+      "minutes": 322,
+      "byRepository": {
+        "nextil-web-backend": 185,
+        "nextil-web-frontend": 129,
+        "github-actions-usage": 6,
+        "ticket-nextil": 2
+      },
+      "repositories": [
+        {
+          "repository": "nextil-web-backend",
+          "minutes": 185,
+          "percent": 57.5,
+          "htmlUrl": "https://github.com/appnextil/nextil-web-backend/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-10T00:28:30Z"
+        },
+        {
+          "repository": "nextil-web-frontend",
+          "minutes": 129,
+          "percent": 40.1,
+          "htmlUrl": "https://github.com/appnextil/nextil-web-frontend/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-10T00:33:45Z"
+        },
+        {
+          "repository": "github-actions-usage",
+          "minutes": 6,
+          "percent": 1.9,
+          "htmlUrl": "https://github.com/appnextil/github-actions-usage/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-10T01:59:39Z"
+        },
+        {
+          "repository": "ticket-nextil",
+          "minutes": 2,
+          "percent": 0.6,
+          "htmlUrl": "https://github.com/appnextil/ticket-nextil/actions",
+          "sku": "Actions Linux",
+          "recordedAt": "2026-09-10T03:42:43Z"
+        }
+      ]
     }
   ],
   "period": {
-    "start": "2026-07-01",
-    "end": "2026-07-31",
-    "resetsAt": "2026-08-01T00:00:00+00:00",
-    "daysUntilReset": 1
+    "start": "2026-09-01",
+    "end": "2026-09-30",
+    "resetsAt": "2026-10-01T00:00:00+00:00",
+    "daysUntilReset": 21
   },
   "pace": {
-    "day": 31,
-    "daysInMonth": 31,
-    "expectedPercent": 100.0,
-    "status": "critical"
+    "day": 10,
+    "daysInMonth": 30,
+    "expectedPercent": 33.33,
+    "status": "warning"
   },
   "placeholder": false
 }
