@@ -224,8 +224,11 @@
       listEl.appendChild(empty);
       return;
     }
-    const max = Math.max(...days.map((d) => Number(d.minutes) || 0), 1);
-    const peak = Math.max(...days.map((d) => Number(d.minutes) || 0));
+    const ordered = days.slice().sort((a, b) =>
+      String(b.date || "").localeCompare(String(a.date || ""))
+    );
+    const max = Math.max(...ordered.map((d) => Number(d.minutes) || 0), 1);
+    const peak = Math.max(...ordered.map((d) => Number(d.minutes) || 0));
     const weekdayPt = {
       Mon: "seg",
       Tue: "ter",
@@ -235,7 +238,7 @@
       Sat: "sáb",
       Sun: "dom",
     };
-    for (const day of days) {
+    for (const day of ordered) {
       const minutes = Number(day.minutes) || 0;
       const dateLabel = formatDay(day.date).slice(0, 5);
       const wk = weekdayPt[day.weekday] || day.weekday || "";

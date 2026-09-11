@@ -184,7 +184,7 @@ def build_payload(
             break
 
     daily_minutes = []
-    for day in sorted(by_day):
+    for day in sorted(by_day, reverse=True):
         repos = {
             repo: int(round(val))
             for repo, val in sorted(
