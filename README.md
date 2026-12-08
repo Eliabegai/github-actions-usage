@@ -19,7 +19,10 @@ No repositório: **Settings → Secrets and variables → Actions**
 | Tipo | Nome | Valor |
 |------|------|--------|
 | Secret | `BILLING_PAT` | PAT de um owner/billing manager da org |
+| Secret | `ACTIONS_READ_PAT` | PAT somente leitura para listar runs e jobs dos repositórios monitorados |
 | Variable | `ORG_SLUG` | Slug da org (ex.: `appnextil`) |
+| Variable | `MONITORED_REPOSITORIES` | CSV obrigatório dos nomes de repositórios relativos à organização (ex.: `nextil-web-frontend,nextil-web-backend`) |
+| Variable | `PUBLISH_WORKFLOW_RUNS` | Use exatamente `true` somente após aprovar a exposição pública dos dados de runs |
 | Variable | `INCLUDED_MINUTES` | Cota mensal do plano (opcional; default `3000`) |
 
 > Nomes de secret/variable **não podem** começar com `GITHUB_`.
@@ -36,6 +39,14 @@ Em **GitHub → Settings → Developer settings → Personal access tokens**:
 - Classic: escopos `read:org` (e permissão de billing); fine-grained: Administration da org (read).
 - Preferir token com expiração e rotação periódica.
 - **Não** use o `GITHUB_TOKEN` padrão do workflow — ele não acessa billing.
+
+#### PAT de leitura de Actions
+
+`ACTIONS_READ_PAT` é independente do token de billing e só consulta runs e jobs dos itens em `MONITORED_REPOSITORIES`. Para um PAT classic, use o escopo `repo` quando os repositórios forem privados. Para um fine-grained PAT, conceda acesso a cada repositório monitorado e a permissão **Actions: Read**. Use expiração e rotação periódica.
+
+`PUBLISH_WORKFLOW_RUNS=true` é uma aprovação explícita para publicar `workflow-runs.json` no Pages público. Esse arquivo expõe nomes de repositórios, branches, títulos/commits, status e URLs de runs. Enquanto a variável não for exatamente `true`, o workflow mantém a sincronização de billing e não consulta nem publica runs.
+
+Os minutos de jobs são uma estimativa por execução: cada job é arredondado para cima antes da soma e o cálculo não inclui multiplicadores de sistema operacional, créditos, descontos ou atrasos de fatura. O resumo de billing continua sendo a fonte oficial consolidada da organização.
 
 ### 2. Habilitar GitHub Pages
 
@@ -72,6 +83,7 @@ github-actions-usage/
 ├── favicon.svg
 ├── data/usage.json          # placeholder local; produção vem do workflow
 ├── scripts/build-usage.py   # agrega summary + detail → usage.json
+├── scripts/sync-workflow-runs.py # gera workflow-runs.json quando a publicação é aprovada
 ├── .github/workflows/
 │   └── update-and-deploy.yml
 └── README.md

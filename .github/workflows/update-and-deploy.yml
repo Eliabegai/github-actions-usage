@@ -86,14 +86,26 @@ jobs:
             --included "${INCLUDED_MINUTES:-3000}" \
             --out data/usage.json
 
+      - name: Fetch workflow runs
+        if: vars.PUBLISH_WORKFLOW_RUNS == 'true'
+        env:
+          ORG_SLUG: ${{ vars.ORG_SLUG }}
+          MONITORED_REPOSITORIES: ${{ vars.MONITORED_REPOSITORIES }}
+          ACTIONS_READ_PAT: ${{ secrets.ACTIONS_READ_PAT }}
+        run: python3 scripts/sync-workflow-runs.py --out data/workflow-runs.json
+
       - name: Assemble site
         env:
           REPO: ${{ github.repository }}
+          PUBLISH_WORKFLOW_RUNS: ${{ vars.PUBLISH_WORKFLOW_RUNS }}
         run: |
           set -euo pipefail
           mkdir -p site/data
           cp index.html styles.css app.js favicon.svg site/
           cp data/usage.json site/data/usage.json
+          if [ "${PUBLISH_WORKFLOW_RUNS}" = "true" ]; then
+            cp data/workflow-runs.json site/data/workflow-runs.json
+          fi
 
           # Injeta URL do workflow no body para o botão "Sincronizar"
           SYNC_URL="https://github.com/${REPO}/actions/workflows/update-and-deploy.yml"

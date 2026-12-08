@@ -1,0 +1,380 @@
+#!/usr/bin/env python3
+"""Synchronize GitHub Actions workflow runs into the public dashboard contract."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import tempfile
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Callable
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+API_ROOT = "https://api.github.com"
+API_VERSION = "2022-11-28"
+RETENTION_DAYS = 30
+RUN_PAGES = (1, 2)
+
+
+class SyncError(RuntimeError):
+    """Raised when the complete workflow-runs snapshot cannot be produced."""
+
+
+def parse_utc(value: object) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(timezone.utc)
+
+
+def utc_string(value: datetime | None) -> str | None:
+    if value is None:
+        return None
+    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def require_string(value: object, field: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise SyncError(f"Resposta da API sem {field} válido")
+    return value.strip()
+
+
+def normalize_repositories(raw: str) -> list[str]:
+    repositories: list[str] = []
+    seen: set[str] = set()
+    for part in raw.split(","):
+        repository = part.strip()
+        if repository and repository not in seen:
+            repositories.append(repository)
+            seen.add(repository)
+    return repositories
+
+
+def category_for(branch: str | None, event: str) -> str:
+    if branch == "development":
+        return "development"
+    if branch == "main":
+        return "production"
+    if event in {"pull_request", "pull_request_target"}:
+        return "pr"
+    if event == "schedule":
+        return "cron"
+    if event == "workflow_dispatch":
+        return "manual"
+    return "other"
+
+
+class GitHubClient:
+    def __init__(self, token: str, open_url: Callable = urlopen, sleep: Callable = time.sleep, logger: Callable = print):
+        self.token = token
+        self.open_url = open_url
+        self.sleep = sleep
+        self.logger = logger
+
+    def get_json(self, path: str, query: dict[str, object]) -> dict:
+        url = f"{API_ROOT}{path}?{urlencode(query)}"
+        endpoint = f"{path}?{urlencode(query)}"
+        for attempt in range(2):
+            request = Request(url, headers={
+                "Accept": "application/vnd.github+json",
+                "Authorization": f"Bearer {self.token}",
+                "X-GitHub-Api-Version": API_VERSION,
+            })
+            try:
+                with self.open_url(request, timeout=30) as response:
+                    status = getattr(response, "status", response.getcode() if hasattr(response, "getcode") else 200)
+                    headers = getattr(response, "headers", {})
+                    body = response.read()
+                if status < 200 or status >= 300:
+                    if attempt == 0 and self._retry_delay(status, headers) is not None:
+                        self.sleep(self._retry_delay(status, headers) or 0)
+                        continue
+                    self.logger(f"GitHub API {endpoint} retornou HTTP {status}")
+                    raise SyncError(f"GitHub API retornou HTTP {status}")
+                try:
+                    decoded = json.loads(body.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError) as error:
+                    raise SyncError("GitHub API retornou JSON inválido") from error
+                if not isinstance(decoded, dict):
+                    raise SyncError("GitHub API retornou schema inválido")
+                return decoded
+            except HTTPError as error:
+                headers = error.headers or {}
+                if attempt == 0 and self._retry_delay(error.code, headers) is not None:
+                    self.sleep(self._retry_delay(error.code, headers) or 0)
+                    continue
+                self.logger(f"GitHub API {endpoint} retornou HTTP {error.code}")
+                raise SyncError(f"GitHub API retornou HTTP {error.code}") from error
+            except (URLError, TimeoutError, OSError) as error:
+                if attempt == 0:
+                    self.sleep(2)
+                    continue
+                self.logger(f"Falha de rede ao consultar {endpoint}")
+                raise SyncError("Falha de rede ao consultar GitHub API") from error
+        raise SyncError("Falha inesperada ao consultar GitHub API")
+
+    @staticmethod
+    def _retry_delay(status: int, headers: object) -> int | None:
+        if status in {408} or 500 <= status <= 599:
+            return 2
+        if status not in {403, 429}:
+            return None
+        get_header = getattr(headers, "get", lambda _key, _default=None: _default)
+        retry_after = get_header("Retry-After")
+        if retry_after:
+            try:
+                return max(0, int(retry_after))
+            except ValueError:
+                return 2
+        reset = get_header("X-RateLimit-Reset")
+        if reset:
+            try:
+                return max(0, int(float(reset) - time.time()))
+            except ValueError:
+                return 2
+        return 2
+
+
+def fetch_runs(client: GitHubClient, org: str, repository: str) -> list[dict]:
+    collected: list[dict] = []
+    for page in RUN_PAGES:
+        payload = client.get_json(
+            f"/repos/{org}/{repository}/actions/runs", {"per_page": 100, "page": page}
+        )
+        runs = payload.get("workflow_runs")
+        if not isinstance(runs, list) or not all(isinstance(run, dict) for run in runs):
+            raise SyncError("Resposta de workflow runs com schema inválido")
+        collected.extend(runs)
+    return collected[:200]
+
+
+def fetch_jobs(client: GitHubClient, org: str, repository: str, run_id: int) -> list[dict]:
+    jobs: list[dict] = []
+    page = 1
+    while True:
+        payload = client.get_json(
+            f"/repos/{org}/{repository}/actions/runs/{run_id}/jobs",
+            {"filter": "all", "per_page": 100, "page": page},
+        )
+        page_jobs = payload.get("jobs")
+        if not isinstance(page_jobs, list) or not all(isinstance(job, dict) for job in page_jobs):
+            raise SyncError("Resposta de jobs com schema inválido")
+        jobs.extend(page_jobs)
+        if len(page_jobs) < 100:
+            return jobs
+        page += 1
+
+
+def normalize_job(raw: dict, fetched_at: datetime) -> tuple[dict, str]:
+    identifier = raw.get("id")
+    if not isinstance(identifier, int):
+        raise SyncError("Job sem id inteiro")
+    started = parse_utc(raw.get("started_at"))
+    completed = parse_utc(raw.get("completed_at"))
+    status = require_string(raw.get("status"), "status do job")
+    is_completed = status == "completed"
+    state = "complete"
+    duration: int | None = None
+    minutes: int | None = None
+    if is_completed and (started is None or completed is None):
+        state = "unavailable"
+    elif started is not None:
+        end = completed if is_completed else fetched_at
+        duration = max(0, int((end - started).total_seconds()))
+        minutes = math.ceil(duration / 60)
+        if not is_completed:
+            state = "partial"
+    elif not is_completed:
+        state = "partial"
+    return ({
+        "id": identifier,
+        "runAttempt": raw.get("run_attempt") if isinstance(raw.get("run_attempt"), int) else 1,
+        "name": require_string(raw.get("name"), "nome do job"),
+        "status": status,
+        "conclusion": raw.get("conclusion") if isinstance(raw.get("conclusion"), str) else None,
+        "startedAt": utc_string(started),
+        "completedAt": utc_string(completed),
+        "durationSeconds": duration,
+        "billingMinutes": minutes,
+    }, state)
+
+
+def display_title(raw: dict, run_number: int) -> str:
+    title = raw.get("display_title")
+    if isinstance(title, str) and title.strip():
+        return title.strip()
+    commit = raw.get("head_commit")
+    message = commit.get("message") if isinstance(commit, dict) else None
+    if isinstance(message, str) and message.strip():
+        return message.strip().splitlines()[0]
+    sha = raw.get("head_sha")
+    if isinstance(sha, str) and sha:
+        return sha[:12]
+    return f"Run #{run_number}"
+
+
+def normalize_run(repository: str, raw: dict, raw_jobs: list[dict], fetched_at: datetime) -> dict:
+    identifier = raw.get("id")
+    workflow_id = raw.get("workflow_id")
+    run_number = raw.get("run_number")
+    if not all(isinstance(value, int) for value in (identifier, workflow_id, run_number)):
+        raise SyncError("Run sem identificador inteiro")
+    created = parse_utc(raw.get("created_at"))
+    if created is None:
+        raise SyncError("Run sem created_at UTC válido")
+    started = parse_utc(raw.get("run_started_at"))
+    updated = parse_utc(raw.get("updated_at"))
+    branch_value = raw.get("head_branch")
+    branch = branch_value.strip() if isinstance(branch_value, str) and branch_value.strip() else None
+    event = require_string(raw.get("event"), "evento da run")
+    status = require_string(raw.get("status"), "status da run")
+    jobs: list[dict] = []
+    jobs_state = "complete"
+    for raw_job in raw_jobs:
+        job, state = normalize_job(raw_job, fetched_at)
+        jobs.append(job)
+        if state == "unavailable":
+            jobs_state = "unavailable"
+        elif state == "partial" and jobs_state == "complete":
+            jobs_state = "partial"
+    active = None
+    if started is not None:
+        end = updated if status == "completed" and updated is not None else fetched_at
+        active = max(0, int((end - started).total_seconds()))
+    billing = None if jobs_state == "unavailable" else sum(job["billingMinutes"] or 0 for job in jobs)
+    workflow_name = raw.get("name")
+    if not isinstance(workflow_name, str) or not workflow_name.strip():
+        workflow_name = "(workflow sem nome)"
+    sha = raw.get("head_sha")
+    return {
+        "id": identifier,
+        "repository": repository,
+        "workflowId": workflow_id,
+        "workflowName": workflow_name.strip(),
+        "runNumber": run_number,
+        "runAttempt": raw.get("run_attempt") if isinstance(raw.get("run_attempt"), int) else 1,
+        "displayTitle": display_title(raw, run_number),
+        "headSha": sha if isinstance(sha, str) and sha else None,
+        "headBranch": branch,
+        "event": event,
+        "category": category_for(branch, event),
+        "status": status,
+        "conclusion": raw.get("conclusion") if isinstance(raw.get("conclusion"), str) else None,
+        "createdAt": utc_string(created),
+        "startedAt": utc_string(started),
+        "updatedAt": utc_string(updated),
+        "activeDurationSeconds": active,
+        "billingMinutes": billing,
+        "jobsStatus": jobs_state,
+        "jobs": jobs,
+        "htmlUrl": require_string(raw.get("html_url"), "html_url da run"),
+    }
+
+
+def validate_payload(payload: dict) -> None:
+    if payload.get("schemaVersion") != 1:
+        raise SyncError("Schema local inválido")
+    if parse_utc(payload.get("fetchedAt")) is None:
+        raise SyncError("fetchedAt local inválido")
+    if not isinstance(payload.get("repositories"), list) or not isinstance(payload.get("runs"), list):
+        raise SyncError("Lista local inválida")
+    for run in payload["runs"]:
+        if not isinstance(run, dict) or not isinstance(run.get("id"), int):
+            raise SyncError("Run local inválida")
+        for field in ("activeDurationSeconds", "billingMinutes"):
+            if run.get(field) is not None and (not isinstance(run[field], int) or run[field] < 0):
+                raise SyncError("Duração ou minutos locais inválidos")
+        for job in run.get("jobs", []):
+            if job.get("durationSeconds") is not None and job["durationSeconds"] < 0:
+                raise SyncError("Duração de job inválida")
+
+
+def sync_workflow_runs(org: str, repositories: str, token: str, out: Path, now: datetime, open_url: Callable = urlopen, sleep: Callable = time.sleep, logger: Callable = print) -> dict:
+    org = org.strip()
+    token = token.strip()
+    normalized_repositories = normalize_repositories(repositories)
+    if not org or not token or not normalized_repositories:
+        raise SyncError("ORG_SLUG, MONITORED_REPOSITORIES e ACTIONS_READ_PAT são obrigatórios")
+    fetched_at = now.astimezone(timezone.utc)
+    client = GitHubClient(token, open_url, sleep, logger)
+    cutoff = fetched_at - timedelta(days=RETENTION_DAYS)
+    all_runs: list[dict] = []
+    for repository in normalized_repositories:
+        raw_runs = fetch_runs(client, org, repository)
+        retained = []
+        for raw in raw_runs:
+            timestamp = parse_utc(raw.get("run_started_at")) or parse_utc(raw.get("created_at"))
+            if timestamp is None:
+                raise SyncError("Run sem datas válidas")
+            if timestamp >= cutoff:
+                retained.append(raw)
+        def with_jobs(raw: dict) -> tuple[dict, list[dict]]:
+            identifier = raw.get("id")
+            if not isinstance(identifier, int):
+                raise SyncError("Run sem id inteiro")
+            return raw, fetch_jobs(client, org, repository, identifier)
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            collected = list(executor.map(with_jobs, retained))
+        all_runs.extend(normalize_run(repository, raw, jobs, fetched_at) for raw, jobs in collected)
+    all_runs.sort(key=lambda run: (run["startedAt"] is not None, run["startedAt"] or run["createdAt"]), reverse=True)
+    payload = {
+        "schemaVersion": 1,
+        "fetchedAt": utc_string(fetched_at),
+        "organization": org,
+        "retention": {
+            "maxRunsPerRepository": 200,
+            "startedAfter": utc_string(cutoff),
+        },
+        "repositories": normalized_repositories,
+        "runs": all_runs,
+    }
+    validate_payload(payload)
+    out = Path(out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(prefix=f".{out.name}.", suffix=".tmp", dir=out.parent)
+    temporary = Path(temporary_name)
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream, indent=2)
+            stream.write("\n")
+        validate_payload(json.loads(temporary.read_text(encoding="utf-8")))
+        temporary.replace(out)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+    logger(f"Sincronizados {len(all_runs)} workflow runs em {len(normalized_repositories)} repositórios")
+    return payload
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--out", default="data/workflow-runs.json")
+    args = parser.parse_args()
+    try:
+        sync_workflow_runs(
+            os.environ.get("ORG_SLUG", ""),
+            os.environ.get("MONITORED_REPOSITORIES", ""),
+            os.environ.get("ACTIONS_READ_PAT", ""),
+            Path(args.out),
+            datetime.now(timezone.utc),
+        )
+    except SyncError as error:
+        print(f"::error::{error}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
