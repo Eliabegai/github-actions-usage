@@ -51,6 +51,18 @@ def require_string(value: object, field: str) -> str:
     return value.strip()
 
 
+def is_strict_int(value: object) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def normalize_attempt(value: object, field: str) -> int:
+    if value is None:
+        return 1
+    if not is_strict_int(value) or value < 1:
+        raise SyncError(f"{field} sem inteiro positivo")
+    return value
+
+
 def normalize_repositories(raw: str) -> list[str]:
     repositories: list[str] = []
     seen: set[str] = set()
@@ -98,11 +110,13 @@ class GitHubClient:
                     headers = getattr(response, "headers", {})
                     body = response.read()
                 if status < 200 or status >= 300:
-                    if attempt == 0 and self._retry_delay(status, headers) is not None:
-                        self.sleep(self._retry_delay(status, headers) or 0)
+                    retry_delay = self._retry_delay(status, headers)
+                    if attempt == 0 and retry_delay is not None:
+                        self.sleep(retry_delay)
                         continue
                     self.logger(f"GitHub API {endpoint} retornou HTTP {status}")
                     raise SyncError(f"GitHub API retornou HTTP {status}")
+                self.logger(f"GitHub API {endpoint} HTTP {status}")
                 try:
                     decoded = json.loads(body.decode("utf-8"))
                 except (UnicodeDecodeError, json.JSONDecodeError) as error:
@@ -112,8 +126,9 @@ class GitHubClient:
                 return decoded
             except HTTPError as error:
                 headers = error.headers or {}
-                if attempt == 0 and self._retry_delay(error.code, headers) is not None:
-                    self.sleep(self._retry_delay(error.code, headers) or 0)
+                retry_delay = self._retry_delay(error.code, headers)
+                if attempt == 0 and retry_delay is not None:
+                    self.sleep(retry_delay)
                     continue
                 self.logger(f"GitHub API {endpoint} retornou HTTP {error.code}")
                 raise SyncError(f"GitHub API retornou HTTP {error.code}") from error
@@ -133,18 +148,18 @@ class GitHubClient:
             return None
         get_header = getattr(headers, "get", lambda _key, _default=None: _default)
         retry_after = get_header("Retry-After")
-        if retry_after:
+        if retry_after is not None:
             try:
                 return max(0, int(retry_after))
-            except ValueError:
-                return 2
+            except (TypeError, ValueError):
+                return None
         reset = get_header("X-RateLimit-Reset")
-        if reset:
+        if reset is not None:
             try:
                 return max(0, int(float(reset) - time.time()))
-            except ValueError:
-                return 2
-        return 2
+            except (TypeError, ValueError):
+                return None
+        return None
 
 
 def fetch_runs(client: GitHubClient, org: str, repository: str) -> list[dict]:
@@ -157,6 +172,7 @@ def fetch_runs(client: GitHubClient, org: str, repository: str) -> list[dict]:
         if not isinstance(runs, list) or not all(isinstance(run, dict) for run in runs):
             raise SyncError("Resposta de workflow runs com schema inválido")
         collected.extend(runs)
+    client.logger(f"Repositório {repository}: runs páginas=2 runs={len(collected)}")
     return collected[:200]
 
 
@@ -173,13 +189,14 @@ def fetch_jobs(client: GitHubClient, org: str, repository: str, run_id: int) -> 
             raise SyncError("Resposta de jobs com schema inválido")
         jobs.extend(page_jobs)
         if len(page_jobs) < 100:
+            client.logger(f"Repositório {repository}: jobs páginas={page} jobs={len(jobs)}")
             return jobs
         page += 1
 
 
 def normalize_job(raw: dict, fetched_at: datetime) -> tuple[dict, str]:
     identifier = raw.get("id")
-    if not isinstance(identifier, int):
+    if not is_strict_int(identifier):
         raise SyncError("Job sem id inteiro")
     started = parse_utc(raw.get("started_at"))
     completed = parse_utc(raw.get("completed_at"))
@@ -200,7 +217,7 @@ def normalize_job(raw: dict, fetched_at: datetime) -> tuple[dict, str]:
         state = "partial"
     return ({
         "id": identifier,
-        "runAttempt": raw.get("run_attempt") if isinstance(raw.get("run_attempt"), int) else 1,
+        "runAttempt": normalize_attempt(raw.get("run_attempt"), "run_attempt do job"),
         "name": require_string(raw.get("name"), "nome do job"),
         "status": status,
         "conclusion": raw.get("conclusion") if isinstance(raw.get("conclusion"), str) else None,
@@ -229,7 +246,7 @@ def normalize_run(repository: str, raw: dict, raw_jobs: list[dict], fetched_at: 
     identifier = raw.get("id")
     workflow_id = raw.get("workflow_id")
     run_number = raw.get("run_number")
-    if not all(isinstance(value, int) for value in (identifier, workflow_id, run_number)):
+    if not all(is_strict_int(value) for value in (identifier, workflow_id, run_number)):
         raise SyncError("Run sem identificador inteiro")
     created = parse_utc(raw.get("created_at"))
     if created is None:
@@ -265,7 +282,7 @@ def normalize_run(repository: str, raw: dict, raw_jobs: list[dict], fetched_at: 
         "workflowId": workflow_id,
         "workflowName": workflow_name.strip(),
         "runNumber": run_number,
-        "runAttempt": raw.get("run_attempt") if isinstance(raw.get("run_attempt"), int) else 1,
+        "runAttempt": normalize_attempt(raw.get("run_attempt"), "run_attempt da run"),
         "displayTitle": display_title(raw, run_number),
         "headSha": sha if isinstance(sha, str) and sha else None,
         "headBranch": branch,
@@ -285,21 +302,81 @@ def normalize_run(repository: str, raw: dict, raw_jobs: list[dict], fetched_at: 
 
 
 def validate_payload(payload: dict) -> None:
-    if payload.get("schemaVersion") != 1:
+    def required_string(value: object, field: str) -> None:
+        if not isinstance(value, str) or not value.strip():
+            raise SyncError(f"{field} local inválido")
+
+    def optional_string(value: object, field: str) -> None:
+        if value is not None and not isinstance(value, str):
+            raise SyncError(f"{field} local inválido")
+
+    def utc_datetime(value: object, field: str, nullable: bool = False) -> None:
+        if value is None and nullable:
+            return
+        if not isinstance(value, str) or not value.endswith("Z") or parse_utc(value) is None:
+            raise SyncError(f"{field} local inválido")
+
+    def optional_nonnegative_integer(value: object, field: str) -> None:
+        if value is not None and (not is_strict_int(value) or value < 0):
+            raise SyncError(f"{field} local inválido")
+
+    if not is_strict_int(payload.get("schemaVersion")) or payload["schemaVersion"] != 1:
         raise SyncError("Schema local inválido")
-    if parse_utc(payload.get("fetchedAt")) is None:
-        raise SyncError("fetchedAt local inválido")
-    if not isinstance(payload.get("repositories"), list) or not isinstance(payload.get("runs"), list):
-        raise SyncError("Lista local inválida")
-    for run in payload["runs"]:
-        if not isinstance(run, dict) or not isinstance(run.get("id"), int):
+    utc_datetime(payload.get("fetchedAt"), "fetchedAt")
+    required_string(payload.get("organization"), "organization")
+    retention = payload.get("retention")
+    if not isinstance(retention, dict):
+        raise SyncError("Retenção local inválida")
+    if retention.get("maxRunsPerRepository") != 200 or not is_strict_int(retention["maxRunsPerRepository"]):
+        raise SyncError("Limite local inválido")
+    utc_datetime(retention.get("startedAfter"), "startedAfter")
+    repositories = payload.get("repositories")
+    runs = payload.get("runs")
+    if not isinstance(repositories, list) or not repositories or not all(isinstance(repository, str) and repository.strip() for repository in repositories):
+        raise SyncError("Repositórios locais inválidos")
+    if not isinstance(runs, list):
+        raise SyncError("Runs locais inválidas")
+    for run in runs:
+        if not isinstance(run, dict):
             raise SyncError("Run local inválida")
-        for field in ("activeDurationSeconds", "billingMinutes"):
-            if run.get(field) is not None and (not isinstance(run[field], int) or run[field] < 0):
-                raise SyncError("Duração ou minutos locais inválidos")
-        for job in run.get("jobs", []):
-            if job.get("durationSeconds") is not None and job["durationSeconds"] < 0:
-                raise SyncError("Duração de job inválida")
+        for field in ("id", "workflowId", "runNumber"):
+            if not is_strict_int(run.get(field)) or run[field] < 0:
+                raise SyncError(f"{field} da run inválido")
+        if not is_strict_int(run.get("runAttempt")) or run["runAttempt"] < 1:
+            raise SyncError("runAttempt da run inválido")
+        for field in ("repository", "workflowName", "displayTitle", "event", "status", "htmlUrl"):
+            required_string(run.get(field), field)
+        if run["repository"] not in repositories:
+            raise SyncError("Repositório da run não configurado")
+        optional_string(run.get("headSha"), "headSha")
+        optional_string(run.get("headBranch"), "headBranch")
+        optional_string(run.get("conclusion"), "conclusion")
+        if run.get("category") not in {"development", "production", "pr", "cron", "manual", "other"}:
+            raise SyncError("Categoria da run inválida")
+        utc_datetime(run.get("createdAt"), "createdAt")
+        utc_datetime(run.get("startedAt"), "startedAt", nullable=True)
+        utc_datetime(run.get("updatedAt"), "updatedAt", nullable=True)
+        optional_nonnegative_integer(run.get("activeDurationSeconds"), "activeDurationSeconds")
+        optional_nonnegative_integer(run.get("billingMinutes"), "billingMinutes")
+        if run.get("jobsStatus") not in {"complete", "partial", "unavailable"}:
+            raise SyncError("Estado de jobs inválido")
+        jobs = run.get("jobs")
+        if not isinstance(jobs, list):
+            raise SyncError("Jobs locais inválidos")
+        for job in jobs:
+            if not isinstance(job, dict):
+                raise SyncError("Job local inválido")
+            if not is_strict_int(job.get("id")) or job["id"] < 0:
+                raise SyncError("id do job inválido")
+            if not is_strict_int(job.get("runAttempt")) or job["runAttempt"] < 1:
+                raise SyncError("runAttempt do job inválido")
+            for field in ("name", "status"):
+                required_string(job.get(field), field)
+            optional_string(job.get("conclusion"), "conclusion")
+            utc_datetime(job.get("startedAt"), "startedAt", nullable=True)
+            utc_datetime(job.get("completedAt"), "completedAt", nullable=True)
+            optional_nonnegative_integer(job.get("durationSeconds"), "durationSeconds")
+            optional_nonnegative_integer(job.get("billingMinutes"), "billingMinutes")
 
 
 def sync_workflow_runs(org: str, repositories: str, token: str, out: Path, now: datetime, open_url: Callable = urlopen, sleep: Callable = time.sleep, logger: Callable = print) -> dict:
@@ -313,6 +390,7 @@ def sync_workflow_runs(org: str, repositories: str, token: str, out: Path, now: 
     cutoff = fetched_at - timedelta(days=RETENTION_DAYS)
     all_runs: list[dict] = []
     for repository in normalized_repositories:
+        repository_started = time.monotonic()
         raw_runs = fetch_runs(client, org, repository)
         retained = []
         for raw in raw_runs:
@@ -323,12 +401,19 @@ def sync_workflow_runs(org: str, repositories: str, token: str, out: Path, now: 
                 retained.append(raw)
         def with_jobs(raw: dict) -> tuple[dict, list[dict]]:
             identifier = raw.get("id")
-            if not isinstance(identifier, int):
+            if not is_strict_int(identifier):
                 raise SyncError("Run sem id inteiro")
             return raw, fetch_jobs(client, org, repository, identifier)
         with ThreadPoolExecutor(max_workers=4) as executor:
             collected = list(executor.map(with_jobs, retained))
-        all_runs.extend(normalize_run(repository, raw, jobs, fetched_at) for raw, jobs in collected)
+        normalized_runs = [normalize_run(repository, raw, jobs, fetched_at) for raw, jobs in collected]
+        all_runs.extend(normalized_runs)
+        job_count = sum(len(run["jobs"]) for run in normalized_runs)
+        duration_seconds = round(time.monotonic() - repository_started, 3)
+        logger(
+            f"Repositório {repository}: retidas={len(retained)} jobs={job_count} "
+            f"duração={duration_seconds}s"
+        )
     all_runs.sort(key=lambda run: (run["startedAt"] is not None, run["startedAt"] or run["createdAt"]), reverse=True)
     payload = {
         "schemaVersion": 1,

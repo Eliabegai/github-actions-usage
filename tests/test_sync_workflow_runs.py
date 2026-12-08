@@ -186,13 +186,65 @@ class WorkflowRunSynchronizationTests(unittest.TestCase):
         self.assertNotIn("secret-token", " ".join(messages))
         self.assertNotIn("sensitive response", " ".join(messages))
 
+    def test_records_safe_operational_logs_per_repository(self):
+        messages = []
+        self.module.sync_workflow_runs(
+            "appnextil",
+            "repo-a",
+            "secret-token",
+            Path(tempfile.mkdtemp()) / "out.json",
+            NOW,
+            FakeTransport([
+                FakeResponse({"workflow_runs": [run_fixture(1)]}),
+                FakeResponse({"workflow_runs": []}),
+                FakeResponse({"jobs": [job_fixture(1, 1)]}),
+            ]),
+            lambda _seconds: None,
+            messages.append,
+        )
+        log = "\n".join(messages)
+        self.assertIn("HTTP 200", log)
+        self.assertIn("runs páginas=2", log)
+        self.assertIn("jobs páginas=1", log)
+        self.assertIn("duração=", log)
+        self.assertNotIn("secret-token", log)
+        self.assertNotIn("A change", log)
+
     def test_does_not_retry_permanent_http_errors(self):
-        for status in (400, 401, 404):
+        for status in (400, 401, 403, 404):
             with self.subTest(status=status):
                 transport = FakeTransport([FakeResponse({}, status=status)])
                 with self.assertRaises(self.module.SyncError):
                     self.module.sync_workflow_runs("appnextil", "repo-a", "secret-token", Path(tempfile.mkdtemp()) / "out.json", NOW, transport, lambda _s: None, lambda _m: None)
                 self.assertEqual(len(transport.requests), 1)
+
+    def test_rejects_boolean_identifiers_and_missing_contract_fields_before_publish(self):
+        payload, _transport, _ = run_payload(
+            self.module,
+            [
+                FakeResponse({"workflow_runs": [run_fixture(1)]}),
+                FakeResponse({"workflow_runs": []}),
+                FakeResponse({"jobs": [job_fixture(1, 1)]}),
+            ],
+        )
+        payload["runs"][0]["id"] = True
+        with self.assertRaises(self.module.SyncError):
+            self.module.validate_payload(payload)
+        payload["runs"][0]["id"] = 1
+        del payload["runs"][0]["workflowName"]
+        with self.assertRaises(self.module.SyncError):
+            self.module.validate_payload(payload)
+        invalid_run = run_fixture(2)
+        invalid_run["run_attempt"] = True
+        with self.assertRaises(self.module.SyncError):
+            run_payload(
+                self.module,
+                [
+                    FakeResponse({"workflow_runs": [invalid_run]}),
+                    FakeResponse({"workflow_runs": []}),
+                    FakeResponse({"jobs": []}),
+                ],
+            )
 
     def test_retries_408_network_and_invalid_schema_has_no_retry(self):
         for failure in (FakeResponse({}, status=408), TimeoutError("timeout")):
