@@ -4,81 +4,98 @@
 
 **Status:** aprovado para implementação
 
-**Escopo:** ampliar o dashboard estático para exibir todas as execuções dos repositórios monitorados, sem substituir os indicadores de billing já publicados.
-
 ## Objetivo
 
-Permitir investigar o consumo de GitHub Actions por execução, inclusive execuções de development, `main`/produção, pull requests/typecheck, cron, disparo manual e qualquer outro workflow. A nova área deve listar cada run com o repositório, workflow, título ou commit, branch, gatilho, status, duração ativa e minutos faturáveis calculados a partir dos jobs.
+Ampliar o dashboard estático para permitir investigar o consumo de GitHub Actions por execução dos repositórios monitorados. O painel continuará mostrando o resumo oficial de billing da organização e acrescentará uma lista de runs de todos os workflows, sem filtrar por branch, nome de workflow ou evento.
 
-A fonte de minutos do painel de execuções será independente do resumo de billing: o resumo continua sendo o valor oficial agregado da organização, enquanto os minutos por execução são uma estimativa explicável por job. Diferenças entre ambos são esperadas por multiplicadores de sistema operacional, descontos/créditos, arredondamentos e atraso de consolidação da API de billing.
+Cada run exibirá repositório, nome do workflow, título ou commit, branch, gatilho, status, duração ativa e minutos faturáveis estimados. A lista precisa cobrir, quando existirem no período retido, runs de `development`, `main`/produção, pull request/typecheck, cron, disparo manual e qualquer outro evento.
 
-## Escopo funcional
+Os minutos por run não substituem o total de billing. O resumo de billing continua sendo a fonte oficial consolidada da organização. O painel identificará o novo valor como **Minutos faturáveis estimados (jobs)**, porque ele soma a duração de jobs e não aplica multiplicadores de sistema operacional, descontos, créditos ou atrasos de consolidação da fatura.
 
-- Incluir runs de **todos** os workflows dos repositórios configurados como monitorados. Não filtrar por nome de workflow, branch ou evento.
-- Exibir uma tabela ordenada por início mais recente, com filtros locais por repositório, branch, gatilho e status.
-- Preservar runs concluídos e em andamento retornados pela API. Runs cancelados, com falha, pulados ou expirados também aparecem quando retornados.
-- Distinguir visualmente as categorias usuais sem ocultar as demais:
+## Escopo e regras de apresentação
 
-| Categoria apresentada | Regra de identificação | Exemplos |
+- Consultar todos os runs dos repositórios configurados, dentro da retenção definida neste documento. Não aplicar parâmetros `branch`, `event`, `status` ou `exclude_pull_requests` à consulta de runs.
+- Ordenar a tabela por `startedAt` decrescente; runs sem início ficam depois das runs com início conhecido e são ordenados por `createdAt` decrescente.
+- Manter runs concluídas, em fila e em execução. Runs com conclusão `failure`, `cancelled`, `skipped`, `timed_out`, `neutral`, `action_required` ou qualquer valor novo retornado pela API também aparecem.
+- Oferecer filtros locais por repositório, branch, gatilho e status. Eles nunca acionam uma consulta à API nem removem dados do arquivo publicado.
+- Usar uma categoria visual somente como ajuda de leitura. O gatilho conserva o valor original da API e é o valor usado pelo filtro.
+
+| Categoria | Regra, nesta ordem | Exemplos |
 | --- | --- | --- |
-| Development | `head_branch` igual a `development` | deploy/CI de desenvolvimento |
-| Produção | `head_branch` igual a `main` | deploy/CI de produção |
-| PR/typecheck | evento `pull_request` ou `pull_request_target` | checks de pull request |
-| Cron | evento `schedule` | tarefas agendadas |
-| Manual | evento `workflow_dispatch` | execução iniciada na aba Actions |
-| Outro | qualquer evento não listado | `push`, `workflow_call`, `repository_dispatch` |
+| Development | `headBranch` é `development` | CI e deploy de desenvolvimento |
+| Produção | `headBranch` é `main` | CI e deploy de produção |
+| PR/typecheck | `event` é `pull_request` ou `pull_request_target` | checks de pull request |
+| Cron | `event` é `schedule` | tarefas agendadas |
+| Manual | `event` é `workflow_dispatch` | execução iniciada na aba Actions |
+| Outro | nenhuma regra anterior se aplica | `push`, `workflow_call`, `repository_dispatch` |
 
-A categoria é apenas uma ajuda de leitura. O campo de gatilho mantém o valor original da API e prevalece para filtragem.
+A precedência por branch permite identificar como development ou produção um run acionado por `push`. Um pull request cuja branch de origem se chame `development` continua na categoria Development pela mesma regra. O gatilho `pull_request` ainda fica visível no campo próprio.
 
 ## Arquitetura
 
-O workflow existente de atualização do Pages ganha uma etapa de sincronização antes de montar o site. Essa etapa executa um script Python local no runner e publica o resultado junto de `data/usage.json`. O browser continua sem chamar a API GitHub e sem receber tokens.
+O workflow existente `.github/workflows/update-and-deploy.yml` continuará sendo a única sincronização agendada e manual do dashboard. Antes da montagem do artifact Pages, ele executará um script Python que lê runs e jobs, normaliza os dados e grava `data/workflow-runs.json`. A etapa de montagem copiará o arquivo para `site/data/workflow-runs.json`, ao lado de `site/data/usage.json`.
 
 ```text
-GitHub Actions agendado/manual
-  -> GitHub REST API (repos monitorados -> workflow runs -> jobs)
-  -> script de sincronização e normalização
+workflow do dashboard (cron, manual ou push do dashboard)
+  -> GitHub REST API: runs por repositório monitorado
+  -> GitHub REST API: jobs de cada run, incluindo tentativas anteriores
+  -> script local de sincronização e validação
   -> data/workflow-runs.json
-  -> artifact Pages
-  -> dashboard estático (filtros e renderização locais)
+  -> artifact GitHub Pages
+  -> dashboard estático: fetch do JSON, filtros e paginação locais
 ```
 
-A sincronização usa um PAT de leitura separado do `BILLING_PAT`, por exemplo `ACTIONS_READ_PAT`. Ele deve ter acesso somente de leitura aos repositórios privados monitorados e permissão suficiente para ler Actions. O `GITHUB_TOKEN` do repositório do dashboard não é suficiente para consultar os demais repositórios privados. O segredo nunca é escrito em JSON, logs ou artifact.
+O browser não chama a API GitHub e não recebe tokens. `usage.json` mantém seu contrato atual e continua sendo produzido pelo script de billing existente. `workflow-runs.json` é um contrato separado, com retenção própria, para que a evolução do painel de execuções não altere os cards atuais.
 
-A lista de repositórios monitorados vem de uma variável de Actions `MONITORED_REPOSITORIES`, em CSV, com nomes relativos à organização, por exemplo `nextil-web-frontend,nextil-web-backend,github-actions-usage`. A lista é obrigatória e é a definição de cobertura do painel. Repositórios sem acesso devem ser reportados como falha por repositório, sem fazer o script inventar dados.
+### Configuração e acesso
 
-O dashboard carrega `data/workflow-runs.json` além de `data/usage.json`. A separação evita alterar o contrato atual de billing e permite que o arquivo de execuções tenha retenção e paginação próprias.
+| Item | Origem | Uso |
+| --- | --- | --- |
+| `ORG_SLUG` | variável de Actions já existente | owner das URLs REST e valor publicado como organização |
+| `MONITORED_REPOSITORIES` | nova variável de Actions | CSV obrigatório de nomes relativos à organização, por exemplo `nextil-web-frontend,nextil-web-backend,github-actions-usage` |
+| `ACTIONS_READ_PAT` | novo secret de Actions | token somente leitura para listar runs e jobs dos repositórios monitorados |
 
-Referências da API REST:
+O script remove espaços e duplicados de `MONITORED_REPOSITORIES`; uma lista vazia encerra a sincronização antes de qualquer chamada HTTP. Para repositórios privados, um token classic precisa do escopo `repo`; um fine-grained token precisa de acesso aos repositórios monitorados e permissão **Actions: Read**. O `GITHUB_TOKEN` do repositório do dashboard não é usado para consultar os outros repositórios.
 
-- [List organization repositories](https://docs.github.com/en/rest/repos/repos#list-organization-repositories) para validação opcional da configuração.
-- [List workflow runs for a repository](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository).
-- [List jobs for a workflow run](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run).
+O token só é passado por variável de ambiente ao processo de sincronização. Ele não pode constar em argumentos de linha de comando, JSON, logs, artifact ou mensagens de erro.
 
-## Fluxo de sincronização
+O Pages atual é público. `workflow-runs.json` tornará públicos nomes de repositórios, branches, títulos/commits, status e URLs dos runs. A ativação desta área depende da aprovação explícita do owner da organização para essa visibilidade; sem essa aprovação, o workflow não deve copiar nem publicar o arquivo de runs.
 
-1. O workflow do dashboard é iniciado pelo cron de seis horas, `workflow_dispatch` ou alteração do próprio dashboard.
-2. O script lê `ORG_SLUG` e `MONITORED_REPOSITORIES`, normaliza espaços, remove duplicados e falha antes de consultar a API se a lista ficar vazia.
-3. Para cada repositório, consulta `GET /repos/{owner}/{repo}/actions/runs` com `per_page=100`, seguindo a paginação até o limite de retenção definido abaixo.
-4. Para cada run retornada, consulta `GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs` com `per_page=100`, seguindo todas as páginas de jobs.
-5. O script calcula os campos derivados, ordena por `run_started_at` decrescente e grava um único JSON de forma atômica.
-6. O workflow copia o JSON para `site/data/` e publica o artifact Pages somente se a geração terminar com sucesso.
+## API e fluxo de sincronização
 
-Não há tentativa de inferir jobs ausentes a partir do tempo total da run. Se a consulta de jobs falhar, a run é preservada com `billingMinutes: null`, `jobsStatus: "unavailable"` e a falha fica no bloco `sync.errors`.
+As chamadas usam `Accept: application/vnd.github+json` e `X-GitHub-Api-Version: 2022-11-28`.
 
-## Modelo de dados publicado
+1. O workflow inicia por cron de seis horas, `workflow_dispatch` ou push nos arquivos já observados pelo workflow existente.
+2. O script obtém a hora UTC uma vez, em `fetchedAt`, e valida `ORG_SLUG`, `MONITORED_REPOSITORIES` e `ACTIONS_READ_PAT`.
+3. Para cada repositório, em sequência, o script chama `GET /repos/{owner}/{repo}/actions/runs?per_page=100&page={n}` para as páginas 1 e 2. Não envia filtros de evento, branch, status ou pull request.
+4. O script seleciona no máximo 200 runs por repositório cujo `run_started_at`, quando presente, seja igual ou posterior a `fetchedAt - 30 dias`. Runs sem `run_started_at` são mantidas se `created_at` estiver no mesmo período, pois podem estar em fila. As runs mais antigas são descartadas depois da leitura; a limitação de duas páginas é determinística e não depende da ordenação implícita da API.
+5. Para cada run selecionada, o script chama `GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs?filter=all&per_page=100&page={n}` até não haver mais jobs. `filter=all` inclui jobs de tentativas anteriores de uma run que foi reexecutada, evitando omitir minutos que foram efetivamente executados.
+6. As consultas de jobs usam até quatro requisições concorrentes dentro do mesmo repositório. O próximo repositório só começa depois que todos os jobs do anterior terminarem. Isso limita os picos sem reduzir a cobertura.
+7. O script transforma os dados, valida o contrato, ordena todas as runs globalmente e grava um arquivo temporário no mesmo diretório. Depois de gravar e validar o JSON completo, renomeia o arquivo temporário para `data/workflow-runs.json`.
+8. A montagem do site só copia esse arquivo e publica o artifact quando a sincronização termina com sucesso. Em falha, o job encerra antes de `Upload artifact`; o Pages continua exibindo o último artifact publicado com êxito.
 
-`data/workflow-runs.json` terá o seguinte contrato. Datas estão em ISO 8601 UTC. Durações são inteiros em segundos ou minutos conforme o nome do campo.
+Referências oficiais da API:
+
+- [List workflow runs for a repository](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-repository)
+- [List jobs for a workflow run](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run)
+
+## Contrato de `data/workflow-runs.json`
+
+Datas usam ISO 8601 em UTC. Campos terminados em `Seconds` são inteiros. Campos terminados em `Minutes` são inteiros. Valores que não podem ser calculados são `null`, nunca `0` por aproximação.
 
 ```json
 {
+  "schemaVersion": 1,
   "fetchedAt": "2026-12-08T12:00:00Z",
   "organization": "appnextil",
-  "retention": { "maxRunsPerRepository": 200, "oldestStartedAt": "2026-11-08T00:00:00Z" },
-  "sync": {
-    "repositories": ["nextil-web-frontend", "nextil-web-backend"],
-    "errors": []
+  "retention": {
+    "maxRunsPerRepository": 200,
+    "startedAfter": "2026-11-08T12:00:00Z"
   },
+  "repositories": [
+    "nextil-web-frontend",
+    "nextil-web-backend"
+  ],
   "runs": [
     {
       "id": 123456789,
@@ -86,6 +103,7 @@ Não há tentativa de inferir jobs ausentes a partir do tempo total da run. Se a
       "workflowId": 987654,
       "workflowName": "CI",
       "runNumber": 412,
+      "runAttempt": 2,
       "displayTitle": "feat: ajustar checkout",
       "headSha": "0123456789abcdef0123456789abcdef01234567",
       "headBranch": "development",
@@ -97,18 +115,30 @@ Não há tentativa de inferir jobs ausentes a partir do tempo total da run. Se a
       "startedAt": "2026-12-08T10:01:00Z",
       "updatedAt": "2026-12-08T10:08:10Z",
       "activeDurationSeconds": 430,
-      "billingMinutes": 8,
+      "billingMinutes": 16,
       "jobsStatus": "complete",
       "jobs": [
         {
           "id": 24680,
+          "runAttempt": 1,
           "name": "test",
           "status": "completed",
-          "conclusion": "success",
+          "conclusion": "failure",
           "startedAt": "2026-12-08T10:01:00Z",
           "completedAt": "2026-12-08T10:08:10Z",
           "durationSeconds": 430,
           "billingMinutes": 8
+        },
+        {
+          "id": 24681,
+          "runAttempt": 2,
+          "name": "test",
+          "status": "completed",
+          "conclusion": "success",
+          "startedAt": "2026-12-08T10:10:00Z",
+          "completedAt": "2026-12-08T10:18:10Z",
+          "durationSeconds": 490,
+          "billingMinutes": 9
         }
       ],
       "htmlUrl": "https://github.com/appnextil/nextil-web-frontend/actions/runs/123456789"
@@ -117,68 +147,87 @@ Não há tentativa de inferir jobs ausentes a partir do tempo total da run. Se a
 }
 ```
 
-`displayTitle` vem de `display_title`; se ausente, usa a mensagem do commit (`head_commit.message`), depois o SHA curto, e por último o número da run. O dashboard pode abreviar o SHA, mas o JSON conserva o SHA completo.
+### Regras de normalização
 
-`activeDurationSeconds` é a diferença entre `startedAt` e `updatedAt` para runs em andamento, ou entre `startedAt` e `updatedAt` para runs concluídas, limitada a zero quando uma data estiver ausente ou inválida. Ela representa o tempo de parede da execução, não a soma de paralelismo. Runs sem `startedAt` exibem duração indisponível.
+- `workflowName` vem de `name`. Quando a API retornar `null` ou vazio, o valor publicado é `"(workflow sem nome)"`.
+- `displayTitle` vem de `display_title`. Sem esse valor, usa a primeira linha de `head_commit.message`; depois o SHA curto de 12 caracteres; por último, `"Run #<runNumber>"`. O JSON preserva o SHA completo em `headSha`.
+- `headBranch`, `conclusion`, `startedAt` e `updatedAt` podem ser `null` quando a API não informar o campo.
+- `runAttempt` é o valor de `run_attempt` da run. Cada job preserva seu próprio `run_attempt`, pois `filter=all` retorna jobs de mais de uma tentativa.
+- `activeDurationSeconds` mede tempo de parede da run, não a soma de jobs paralelos: `max(0, términoDaRun - startedAt)`. Para uma run concluída, `términoDaRun` é `updatedAt`; para uma run ainda em execução, é `fetchedAt`; sem `startedAt` ou com data inválida, o valor é `null`.
+- `jobsStatus` é `complete` quando todos os jobs retornados estão concluídos com datas válidas, `partial` quando há job iniciado sem `completedAt` e `unavailable` quando a lista de jobs não pôde ser obtida. Uma run com job concluído sem uma das datas tem `jobsStatus: "unavailable"`.
 
 ## Cálculo de minutos faturáveis
 
-Para cada job com `started_at` e `completed_at`, calcular:
+Para cada job com `startedAt` e um término válido, calcular:
 
 ```text
-job.durationSeconds = max(0, completed_at - started_at)
-job.billingMinutes = ceil(job.durationSeconds / 60)
-run.billingMinutes = sum(job.billingMinutes para todos os jobs com duração válida)
+durationSeconds = max(0, término - startedAt)
+billingMinutes = ceil(durationSeconds / 60)
+run.billingMinutes = sum(billingMinutes de cada job calculável)
 ```
 
-O arredondamento ocorre por job, antes da soma. Um job de 61 segundos contribui com 2 minutos. Jobs sem início ou término não entram na soma; se houver qualquer falha de paginação/consulta de jobs, o total da run fica `null` em vez de parcial. Para jobs ainda em andamento, a duração e os minutos usam `fetchedAt` como término provisório e o campo `jobsStatus` fica `partial`; a próxima sincronização recalcula o total.
+O término é `completedAt` para job concluído e `fetchedAt` para job iniciado que ainda está em execução. O arredondamento acontece em cada job antes da soma. Portanto, jobs de 59, 60 e 61 segundos consomem, respectivamente, 1, 1 e 2 minutos; dois jobs paralelos de 61 segundos consomem 4 minutos mesmo que a duração ativa da run seja próxima de 61 segundos.
 
-O painel rotula o valor como **Minutos faturáveis estimados (jobs)**. Esse cálculo mede minutos de execução sem aplicar multiplicadores de macOS/Windows nem a política comercial da conta, portanto não deve ser somado ao card de billing como se fosse a mesma métrica.
+Um job em fila, sem `startedAt`, não executou minutos e não contribui para a soma. Um job concluído sem `startedAt` ou `completedAt`, uma resposta incompleta de jobs ou erro de paginação torna `run.billingMinutes` igual a `null`; o painel mostra **Indisponível** em vez de um total parcial. Para run com job em andamento e todos os demais campos válidos, o total é uma estimativa na hora de `fetchedAt` e `jobsStatus` é `partial`.
 
-## Paginação, limites e retenção
+A soma inclui todas as tentativas retornadas por `filter=all`. Uma reexecução que falhou e depois teve sucesso mostra o custo das duas tentativas, porque ambas consumiram runner.
 
-- Consultar runs com `per_page=100`, seguindo cabeçalho `Link` até 200 runs por repositório ou até encontrar uma run iniciada há mais de 30 dias. O limite de 200 evita crescimento ilimitado do JSON e mantém o período recente para investigação.
-- Consultar todos os jobs de cada run incluída, também com `per_page=100`. Não truncar jobs, pois isso alteraria os minutos calculados.
-- A lista final é globalmente ordenada por `startedAt` decrescente. O frontend não pagina pela API; pagina localmente em páginas de 50 linhas, mantendo filtros e ordenação.
-- Aplicar no máximo quatro requisições simultâneas por repositório para jobs e processar repositórios sequencialmente. Em `403`/`429`, respeitar `Retry-After` quando presente; sem esse cabeçalho, aguardar até o horário `X-RateLimit-Reset` antes de uma única nova tentativa.
-- Se ainda houver rate limit após a tentativa, registrar o erro do repositório e encerrar a sincronização como falha, sem publicar um arquivo parcialmente atualizado.
+## Paginação, limites e taxa de requisições
 
-## Erros e observabilidade
+- Runs: exatamente até duas páginas de 100 itens por repositório, com teto de 200 runs. O filtro de retenção de 30 dias é aplicado localmente depois da leitura.
+- Jobs: páginas de 100 itens até obter uma página vazia ou uma página menor que 100. Não há teto artificial de jobs por run, pois truncá-los alteraria o total de minutos.
+- Interface: a tabela pagina localmente em blocos de 50 linhas. Alterar filtro ou página não faz nova consulta HTTP.
+- `403` e `429`: se houver `Retry-After`, esperar o número de segundos indicado; caso contrário, se houver `X-RateLimit-Reset`, esperar até esse instante UTC. Fazer uma única nova tentativa após a espera.
+- Erros transitórios de rede e `5xx`: fazer uma única nova tentativa após espera exponencial de dois segundos. Para `408`, aplicar a mesma regra.
+- Não repetir automaticamente respostas `400`, `401`, `404` ou schema inválido. Elas indicam configuração, acesso ou contrato incorreto.
 
-| Situação | Comportamento |
+Os logs registram somente repositório, endpoint sem query sensível, código HTTP, contagem de páginas, runs, jobs e duração da sincronização. Eles não registram token, corpo de resposta, título de commit ou URL assinada.
+
+## Erros e publicação atômica
+
+| Situação | Resultado |
 | --- | --- |
-| `MONITORED_REPOSITORIES` ausente ou vazio | Falhar o job antes de chamadas HTTP. |
-| Token ausente, 401 ou 403 | Falhar a sincronização e registrar somente código, endpoint e repositório, nunca o token ou corpo sensível. |
-| Repositório 404 | Registrar erro identificando o repositório e falhar a publicação, pois a cobertura deixou de ser completa. |
-| Erro 5xx ou rede | Uma repetição com espera exponencial curta; se persistir, falhar sem substituir o JSON publicado. |
-| Run sem datas necessárias | Publicar a run com campos de duração/minutos indisponíveis quando aplicável. |
-| Jobs de uma run indisponíveis | Publicar a run com `billingMinutes: null`; a sincronização termina com falha para evitar publicar cobertura incompleta. |
-| JSON inválido ou schema inesperado | Falhar antes de substituir `workflow-runs.json`. |
+| `MONITORED_REPOSITORIES`, `ORG_SLUG` ou `ACTIONS_READ_PAT` ausente | Falhar antes de consultar a API. |
+| Repositório configurado retorna `404` | Falhar; a lista configurada define a cobertura exigida. |
+| Token retorna `401` ou `403` depois da regra de nova tentativa aplicável | Falhar sem revelar token ou corpo da resposta. |
+| `429`, limite secundário ou `403` com cabeçalho de rate limit | Esperar conforme cabeçalho, tentar uma vez e falhar se persistir. |
+| Rede, `408` ou `5xx` persistente | Tentar uma vez após dois segundos e falhar se persistir. |
+| Uma página de jobs falha ou não respeita o schema | Falhar; nenhum total parcial é publicado. |
+| Run sem datas | Publicar a run quando a lista de jobs estiver íntegra, com duração e/ou minutos `null` conforme as regras do contrato. |
+| Serialização ou validação local falha | Falhar antes de substituir `workflow-runs.json`. |
 
-O script deve escrever contagens por repositório, número de runs, número de jobs e tempo de sincronização. Os logs não devem imprimir respostas completas da API, títulos de commits ou valores de segredos. O JSON publicado expõe apenas metadados que já são visíveis a quem tem acesso aos runs; como Pages é pública hoje, a implementação deve confirmar que essa exposição é aceitável antes de ativar a nova área.
+A sincronização não publica um arquivo parcialmente atualizado. O arquivo temporário só substitui `data/workflow-runs.json` depois de toda a coleta e validação. Como `Upload artifact` depende do êxito do script, uma falha também não publica um artifact Pages novo. A interface deve tratar erro de rede ou JSON inválido no fetch como indisponibilidade da seção, mantendo os indicadores de billing já renderizados; para dados antigos publicados com êxito, ela mostra `fetchedAt` como data da última sincronização bem-sucedida.
 
 ## Interface do dashboard
 
-Adicionar uma seção “Execuções de workflows” após os indicadores existentes. A tabela terá as colunas: **Repositório**, **Workflow**, **Título/commit**, **Branch**, **Gatilho**, **Status**, **Duração ativa** e **Minutos faturáveis**. A linha abre `htmlUrl` em nova aba. O estado vazio informa que não há runs no período retido; o estado de erro mostra a data da última sincronização e os repositórios afetados, sem esconder os dados válidos já publicados.
+Adicionar a seção **Execuções de workflows** depois dos indicadores existentes. Carregar `data/workflow-runs.json` em paralelo com `data/usage.json`, com cache-bust no mesmo padrão já usado para billing. A seção terá:
 
-Status usa `status` e `conclusion`: em andamento, sucesso, falha, cancelado, pulado e demais valores que a API retornar. Não reduzir estados desconhecidos a sucesso/falha.
+- filtros locais de repositório, branch, gatilho e status;
+- tabela com as colunas **Repositório**, **Workflow**, **Título/commit**, **Branch**, **Gatilho**, **Status**, **Duração ativa** e **Minutos faturáveis**;
+- badge opcional da categoria; ele não substitui o valor de gatilho;
+- link em nova aba para `htmlUrl`, com `rel="noopener noreferrer"`;
+- paginação local de 50 linhas;
+- estado vazio para nenhuma run dentro da retenção ou dos filtros;
+- estado indisponível para falha ao buscar ou validar `workflow-runs.json`.
 
-## Testes de aceitação
+A coluna de status combina `status` e `conclusion`. A interface mapeia os valores conhecidos para rótulos legíveis, mas conserva e mostra valores desconhecidos sem classificá-los como sucesso ou falha. Duração e minutos `null` são apresentados como **Indisponível**; minutos de run com `jobsStatus: "partial"` recebem o sufixo **estimado**.
 
-A implementação futura deve cobrir, no mínimo:
+## Testes de aceitação para a implementação futura
 
-1. Fixture com runs de `development`, `main`, PR, `schedule`, `workflow_dispatch` e `push`, verificando que nenhuma run é filtrada e que cada categoria é atribuída corretamente.
-2. Cálculo com jobs de 0, 1, 59, 60 e 61 segundos, verificando arredondamento por job e soma da run.
-3. Run com jobs paralelos, confirmando que duração ativa usa tempo de parede e minutos somam todos os jobs.
-4. Run em andamento, verificando o uso de `fetchedAt` e `jobsStatus: "partial"`.
-5. Run sem `started_at` ou `completed_at`, verificando campos indisponíveis sem valores negativos.
-6. Paginação de runs e jobs com mais de 100 itens, incluindo respeito ao teto de 200 runs por repositório.
-7. Erros 401, 403, 404, 429, 5xx, timeout e schema inválido, verificando que o arquivo anterior não é substituído.
-8. Contrato do JSON publicado e renderização da tabela com filtros, paginação local, estado vazio e estado de erro.
-9. Regressão do dashboard de billing existente, garantindo que `usage.json` e seus cards permaneçam inalterados.
+1. Fixture com runs de `development`, `main`, `pull_request`, `pull_request_target`, `schedule`, `workflow_dispatch`, `push` e `workflow_call`, confirmando que nenhuma run é filtrada e que a categoria segue a precedência documentada.
+2. Fixture de jobs com 0, 1, 59, 60 e 61 segundos, verificando arredondamento por job e soma da run.
+3. Dois jobs paralelos de 61 segundos, verificando `activeDurationSeconds` de tempo de parede e `billingMinutes` igual a 4.
+4. Run com `run_attempt: 2` e jobs de tentativas 1 e 2 retornados por `filter=all`, verificando que as duas tentativas são publicadas e entram na soma.
+5. Job iniciado sem `completed_at`, verificando término provisório em `fetchedAt`, `jobsStatus: "partial"` e rótulo estimado. Job em fila sem `started_at` não soma minutos.
+6. Job concluído sem data obrigatória, verificando `jobsStatus: "unavailable"` e `billingMinutes: null`; run sem início verifica `activeDurationSeconds: null` sem valores negativos.
+7. Duas páginas de runs e mais de 100 jobs em uma run, verificando o teto de 200 runs, o filtro local de 30 dias e a paginação completa de jobs.
+8. Respostas `401`, `403`, `404`, `408`, `429`, `5xx`, timeout e schema inválido, verificando uma única tentativa permitida, preservação do arquivo anterior e ausência de publicação de artifact novo.
+9. Validação do contrato JSON e da interface: colunas exigidas, filtros, paginação de 50 linhas, estado vazio, estado indisponível e abertura segura do link.
+10. Regressão do dashboard de billing: `usage.json`, seus cards e o fluxo existente de billing permanecem inalterados.
 
 ## Fora de escopo
 
-- Cobrança oficial por run ou reconciliação automática com a fatura.
-- Histórico superior a 30 dias ou mais de 200 runs por repositório.
-- Alertas, exportação CSV, autenticação do Pages ou alteração dos workflows dos repositórios monitorados.
+- Reconciliação automática do total de jobs com a fatura oficial ou cálculo de multiplicadores de macOS e Windows.
+- Histórico anterior a 30 dias ou além das 200 runs mais recentes lidas por repositório em uma sincronização.
+- Alterações nos workflows dos repositórios monitorados.
+- Alertas, exportação CSV, autenticação do Pages ou exposição de logs de jobs no dashboard.
