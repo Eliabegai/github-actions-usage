@@ -113,9 +113,9 @@ Datas usam ISO 8601 em UTC. Campos terminados em `Seconds` são inteiros. Campos
       "conclusion": "success",
       "createdAt": "2026-12-08T10:00:00Z",
       "startedAt": "2026-12-08T10:01:00Z",
-      "updatedAt": "2026-12-08T10:08:10Z",
-      "activeDurationSeconds": 430,
-      "billingMinutes": 16,
+      "updatedAt": "2026-12-08T10:18:10Z",
+      "activeDurationSeconds": 1030,
+      "billingMinutes": 17,
       "jobsStatus": "complete",
       "jobs": [
         {
@@ -150,7 +150,7 @@ Datas usam ISO 8601 em UTC. Campos terminados em `Seconds` são inteiros. Campos
 ### Regras de normalização
 
 - `workflowName` vem de `name`. Quando a API retornar `null` ou vazio, o valor publicado é `"(workflow sem nome)"`.
-- `displayTitle` vem de `display_title`. Sem esse valor, usa a primeira linha de `head_commit.message`; depois o SHA curto de 12 caracteres; por último, `"Run #<runNumber>"`. O JSON preserva o SHA completo em `headSha`.
+- `displayTitle` vem de `display_title`. Sem esse valor, usa a primeira linha de `head_commit.message`; depois o SHA curto de 12 caracteres; por último, a concatenação de `"Run #"` com `runNumber`. O JSON preserva o SHA completo em `headSha`.
 - `headBranch`, `conclusion`, `startedAt` e `updatedAt` podem ser `null` quando a API não informar o campo.
 - `runAttempt` é o valor de `run_attempt` da run. Cada job preserva seu próprio `run_attempt`, pois `filter=all` retorna jobs de mais de uma tentativa.
 - `activeDurationSeconds` mede tempo de parede da run, não a soma de jobs paralelos: `max(0, términoDaRun - startedAt)`. Para uma run concluída, `términoDaRun` é `updatedAt`; para uma run ainda em execução, é `fetchedAt`; sem `startedAt` ou com data inválida, o valor é `null`.
