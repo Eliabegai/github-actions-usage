@@ -133,6 +133,18 @@ class WorkflowRunSynchronizationTests(unittest.TestCase):
         self.assertEqual(run["jobsStatus"], "unavailable")
         self.assertIsNone(run["billingMinutes"])
 
+    def test_keeps_completed_run_duration_unavailable_without_updated_at(self):
+        runs = {"workflow_runs": [run_fixture(42, updated=None)]}
+        payload, _transport, _ = run_payload(
+            self.module,
+            [
+                FakeResponse(runs),
+                FakeResponse({"workflow_runs": []}),
+                FakeResponse({"jobs": []}),
+            ],
+        )
+        self.assertIsNone(payload["runs"][0]["activeDurationSeconds"])
+
     def test_reads_two_run_pages_and_all_job_pages_then_applies_retention(self):
         recent = run_fixture(1)
         old = run_fixture(2, started="2026-10-01T00:00:00Z")

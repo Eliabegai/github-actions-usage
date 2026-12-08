@@ -251,8 +251,9 @@ def normalize_run(repository: str, raw: dict, raw_jobs: list[dict], fetched_at: 
             jobs_state = "partial"
     active = None
     if started is not None:
-        end = updated if status == "completed" and updated is not None else fetched_at
-        active = max(0, int((end - started).total_seconds()))
+        end = updated if status == "completed" else fetched_at
+        if end is not None:
+            active = max(0, int((end - started).total_seconds()))
     billing = None if jobs_state == "unavailable" else sum(job["billingMinutes"] or 0 for job in jobs)
     workflow_name = raw.get("name")
     if not isinstance(workflow_name, str) or not workflow_name.strip():
