@@ -71,3 +71,14 @@ A revisão encontrou uma decisão de integração que o design exige mas não no
 - `index.html:57-194` (painéis e rodapé): acrescentar markup da seção, filtros, tabela, estados e paginação depois dos indicadores existentes. Verificado localmente com `python3 -m http.server 8080`.
 - `styles.css:218-565` (painéis, listas, responsividade e rodapé): estilizar controles, tabela, badges, estados e overflow móvel sem alterar os painéis existentes. Verificado na renderização local.
 - `app.js:5-556` (`els`, formatação, renderização e `loadUsage`): carregar os dois contratos em paralelo, validar/renderizar runs e manter billing independente de erro na nova fonte. Baseline validado com `node --check app.js`; após implementação, rodar o mesmo comando e a navegação manual indicada na tarefa 5.
+
+## Evidência de validação interativa
+
+Em 2026-12-08, Firefox 161 em modo headless foi controlado pela interface WebDriver BiDi contra uma fixture temporária servida localmente. A fixture válida continha 51 runs distribuídas entre `development`, `main`, `pull_request`, `pull_request_target`, `schedule`, `workflow_dispatch` e `workflow_call`.
+
+- A tabela renderizou as oito colunas exigidas e 50 linhas na página 1, seguida de uma linha na página 2.
+- Os filtros derivaram as branches e gatilhos da fixture, reiniciaram a paginação e não fizeram nova requisição para `workflow-runs.json`.
+- A combinação local de filtros exibiu o estado vazio, e links de runs tinham `target="_blank"`, `rel="noopener noreferrer"` e URL `https://github.com/`.
+- Uma fixture válida sem runs exibiu o estado vazio de retenção. Uma fixture com contrato inválido exibiu indisponibilidade, desabilitou filtros/paginação e manteve o carregamento de billing independente.
+
+Os arquivos de fixture, perfil do Firefox e servidor HTTP usados nessa validação ficaram em diretórios temporários fora do repositório e foram removidos após a verificação.
