@@ -557,9 +557,166 @@ body {
   color: var(--text-muted);
 }
 
+.workflow-filters {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.workflow-filters label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.workflow-filters select {
+  width: 100%;
+  min-width: 0;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  background: var(--bg-soft);
+  font: inherit;
+}
+
+.workflow-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.workflow-table {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.workflow-table th,
+.workflow-table td {
+  padding: 0.75rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.workflow-table th {
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.workflow-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.workflow-table a {
+  color: var(--text);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.workflow-table a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.workflow-run-title,
+.workflow-run-sha {
+  display: block;
+}
+
+.workflow-run-sha {
+  margin-top: 0.2rem;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 0.72rem;
+}
+
+.workflow-category,
+.workflow-status {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  margin-top: 0.35rem;
+  padding: 0.12rem 0.4rem;
+  border-radius: 999px;
+  color: var(--text-muted);
+  background: var(--bg-soft);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+
+.workflow-category[data-category="development"] {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.workflow-category[data-category="production"],
+.workflow-status[data-tone="success"] {
+  color: var(--ok);
+  background: var(--ok-soft);
+}
+
+.workflow-category[data-category="pr"],
+.workflow-status[data-tone="warning"] {
+  color: var(--warn);
+  background: var(--warn-soft);
+}
+
+.workflow-status[data-tone="failure"] {
+  color: var(--critical);
+  background: var(--critical-soft);
+}
+
+.workflow-message {
+  margin: 0.9rem 0 0;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.workflow-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.workflow-pagination span {
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: 0.8rem;
+}
+
+.workflow-pagination .btn {
+  padding: 0.45rem 0.8rem;
+  font-size: 0.82rem;
+}
+
 .footnote {
   margin: 0.5rem 0 0;
   font-size: 0.8rem;
   color: var(--text-muted);
   max-width: 62ch;
+}
+
+@media (max-width: 720px) {
+  .workflow-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .workflow-pagination {
+    justify-content: space-between;
+  }
 }

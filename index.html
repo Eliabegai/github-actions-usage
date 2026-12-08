@@ -182,6 +182,68 @@
         </ul>
       </section>
 
+      <section class="panel workflow-runs" aria-labelledby="workflow-runs-title">
+        <div class="panel-head">
+          <h2 id="workflow-runs-title">Execuções de workflows</h2>
+          <p id="workflow-runs-meta">Carregando execuções…</p>
+        </div>
+
+        <div class="workflow-filters" aria-label="Filtros de execuções de workflows">
+          <label>
+            Repositório
+            <select id="workflow-repository-filter">
+              <option value="">Todos</option>
+            </select>
+          </label>
+          <label>
+            Branch
+            <select id="workflow-branch-filter">
+              <option value="">Todas</option>
+            </select>
+          </label>
+          <label>
+            Gatilho
+            <select id="workflow-event-filter">
+              <option value="">Todos</option>
+            </select>
+          </label>
+          <label>
+            Status
+            <select id="workflow-status-filter">
+              <option value="">Todos</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="workflow-table-wrap">
+          <table class="workflow-table">
+            <thead>
+              <tr>
+                <th scope="col">Repositório</th>
+                <th scope="col">Workflow</th>
+                <th scope="col">Título/commit</th>
+                <th scope="col">Branch</th>
+                <th scope="col">Gatilho</th>
+                <th scope="col">Status</th>
+                <th scope="col">Duração ativa</th>
+                <th scope="col">Minutos faturáveis</th>
+              </tr>
+            </thead>
+            <tbody id="workflow-runs-body"></tbody>
+          </table>
+        </div>
+        <p class="workflow-message" id="workflow-runs-message" aria-live="polite"></p>
+        <nav class="workflow-pagination" id="workflow-pagination" aria-label="Paginação de execuções">
+          <button type="button" class="btn btn-secondary" id="workflow-page-previous">
+            Anterior
+          </button>
+          <span id="workflow-page-label" aria-live="polite"></span>
+          <button type="button" class="btn btn-secondary" id="workflow-page-next">
+            Próxima
+          </button>
+        </nav>
+      </section>
+
       <p class="footnote" id="footnote">
         Minutos vêm do usage detail (por repositório e por dia). SKUs vêm do
         summary. Code Quality é licença (US$), não minutos. “Pagos” = minutos

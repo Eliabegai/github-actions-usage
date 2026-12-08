@@ -20,6 +20,43 @@
     WINDOWS_LARGE: "Windows Large",
   };
 
+  const RUNS_PER_PAGE = 50;
+
+  const RUN_CATEGORY_LABELS = {
+    development: "Development",
+    production: "Produção",
+    pr: "PR/typecheck",
+    cron: "Cron",
+    manual: "Manual",
+    other: "Outro",
+  };
+
+  const RUN_STATUS_LABELS = {
+    queued: "Na fila",
+    in_progress: "Em execução",
+    completed: "Concluído",
+    requested: "Solicitado",
+    waiting: "Aguardando",
+    pending: "Pendente",
+  };
+
+  const RUN_CONCLUSION_LABELS = {
+    action_required: "Ação necessária",
+    cancelled: "Cancelado",
+    failure: "Falhou",
+    neutral: "Neutro",
+    skipped: "Ignorado",
+    stale: "Obsoleto",
+    success: "Sucesso",
+    timed_out: "Expirou",
+    startup_failure: "Falha na inicialização",
+  };
+
+  const runsState = {
+    data: [],
+    page: 1,
+  };
+
   const els = {
     statusPill: document.getElementById("status-pill"),
     statusLabel: document.getElementById("status-label"),
@@ -42,6 +79,17 @@
     repos: document.getElementById("repos"),
     daily: document.getElementById("daily"),
     breakdown: document.getElementById("breakdown"),
+    workflowRunsMeta: document.getElementById("workflow-runs-meta"),
+    workflowRunsBody: document.getElementById("workflow-runs-body"),
+    workflowRunsMessage: document.getElementById("workflow-runs-message"),
+    workflowRepositoryFilter: document.getElementById("workflow-repository-filter"),
+    workflowBranchFilter: document.getElementById("workflow-branch-filter"),
+    workflowEventFilter: document.getElementById("workflow-event-filter"),
+    workflowStatusFilter: document.getElementById("workflow-status-filter"),
+    workflowPagination: document.getElementById("workflow-pagination"),
+    workflowPagePrevious: document.getElementById("workflow-page-previous"),
+    workflowPageNext: document.getElementById("workflow-page-next"),
+    workflowPageLabel: document.getElementById("workflow-page-label"),
     btnRefresh: document.getElementById("btn-refresh"),
     btnSync: document.getElementById("btn-sync"),
   };
@@ -512,10 +560,347 @@
     );
   }
 
-  async function loadUsage() {
-    els.btnRefresh.disabled = true;
+  function isValidTimestamp(value) {
+    return (
+      typeof value === "string" &&
+      value.endsWith("Z") &&
+      !Number.isNaN(new Date(value).getTime())
+    );
+  }
+
+  function isNullableString(value) {
+    return value === null || typeof value === "string";
+  }
+
+  function isNullableNonNegativeInteger(value) {
+    return value === null || (Number.isInteger(value) && value >= 0);
+  }
+
+  function isWorkflowRun(run) {
+    return (
+      run &&
+      typeof run === "object" &&
+      Number.isInteger(run.id) &&
+      typeof run.repository === "string" &&
+      run.repository.trim() &&
+      typeof run.workflowName === "string" &&
+      run.workflowName.trim() &&
+      typeof run.displayTitle === "string" &&
+      run.displayTitle.trim() &&
+      isNullableString(run.headSha) &&
+      isNullableString(run.headBranch) &&
+      typeof run.event === "string" &&
+      run.event.trim() &&
+      typeof run.category === "string" &&
+      run.category.trim() &&
+      typeof run.status === "string" &&
+      run.status.trim() &&
+      isNullableString(run.conclusion) &&
+      isValidTimestamp(run.createdAt) &&
+      (run.startedAt === null || isValidTimestamp(run.startedAt)) &&
+      (run.updatedAt === null || isValidTimestamp(run.updatedAt)) &&
+      isNullableNonNegativeInteger(run.activeDurationSeconds) &&
+      isNullableNonNegativeInteger(run.billingMinutes) &&
+      typeof run.jobsStatus === "string" &&
+      run.jobsStatus.trim() &&
+      typeof run.htmlUrl === "string" &&
+      run.htmlUrl.trim()
+    );
+  }
+
+  function isWorkflowRunsPayload(data) {
+    return (
+      data &&
+      typeof data === "object" &&
+      data.schemaVersion === 1 &&
+      isValidTimestamp(data.fetchedAt) &&
+      typeof data.organization === "string" &&
+      data.organization.trim() &&
+      data.retention &&
+      typeof data.retention === "object" &&
+      Number.isInteger(data.retention.maxRunsPerRepository) &&
+      isValidTimestamp(data.retention.startedAfter) &&
+      Array.isArray(data.repositories) &&
+      data.repositories.every(
+        (repository) => typeof repository === "string" && repository.trim()
+      ) &&
+      Array.isArray(data.runs) &&
+      data.runs.every(isWorkflowRun)
+    );
+  }
+
+  function workflowRunSort(a, b) {
+    const aStarted = a.startedAt ? new Date(a.startedAt).getTime() : null;
+    const bStarted = b.startedAt ? new Date(b.startedAt).getTime() : null;
+    if (aStarted !== null && bStarted !== null) return bStarted - aStarted;
+    if (aStarted !== null) return -1;
+    if (bStarted !== null) return 1;
+    return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+  }
+
+  function clearWorkflowRunOptions(select, label, options) {
+    const selected = select.value;
+    select.textContent = "";
+    const allOption = document.createElement("option");
+    allOption.value = "";
+    allOption.textContent = label;
+    select.appendChild(allOption);
+    for (const option of options) {
+      const item = document.createElement("option");
+      item.value = option.value;
+      item.textContent = option.label;
+      select.appendChild(item);
+    }
+    select.value = options.some((option) => option.value === selected)
+      ? selected
+      : "";
+  }
+
+  function workflowStatusText(run) {
+    const status = RUN_STATUS_LABELS[run.status] || run.status;
+    if (!run.conclusion) return status;
+    return `${status} · ${RUN_CONCLUSION_LABELS[run.conclusion] || run.conclusion}`;
+  }
+
+  function workflowStatusTone(run) {
+    if (run.status === "completed" && run.conclusion === "success") {
+      return "success";
+    }
+    if (
+      ["failure", "cancelled", "timed_out", "startup_failure"].includes(
+        run.conclusion
+      )
+    ) {
+      return "failure";
+    }
+    if (["queued", "in_progress", "requested", "waiting", "pending"].includes(run.status)) {
+      return "warning";
+    }
+    return "";
+  }
+
+  function formatDuration(seconds) {
+    if (seconds === null) return "Indisponível";
+    const minutes = Math.floor(seconds / 60);
+    const remainder = seconds % 60;
+    if (minutes === 0) return `${remainder} s`;
+    if (remainder === 0) return `${minutes} min`;
+    return `${minutes} min ${remainder} s`;
+  }
+
+  function formatBillingMinutes(run) {
+    if (run.billingMinutes === null) return "Indisponível";
+    const label = `${formatNumber(run.billingMinutes)} min`;
+    return run.jobsStatus === "partial" ? `${label} (estimado)` : label;
+  }
+
+  function safeWorkflowRunUrl(value) {
     try {
-      const res = await fetch(`data/usage.json?t=${Date.now()}`, {
+      const url = new URL(value);
+      return url.protocol === "https:" && url.hostname === "github.com" ? url.href : "";
+    } catch (_) {
+      return "";
+    }
+  }
+
+  function appendWorkflowRunState(message) {
+    els.workflowRunsBody.textContent = "";
+    const row = document.createElement("tr");
+    const cell = document.createElement("td");
+    cell.colSpan = 8;
+    cell.textContent = message;
+    row.appendChild(cell);
+    els.workflowRunsBody.appendChild(row);
+  }
+
+  function filteredWorkflowRuns() {
+    const repository = els.workflowRepositoryFilter.value;
+    const branch = els.workflowBranchFilter.value;
+    const event = els.workflowEventFilter.value;
+    const status = els.workflowStatusFilter.value;
+    return runsState.data.filter(
+      (run) =>
+        (!repository || run.repository === repository) &&
+        (!branch || (run.headBranch || "__none__") === branch) &&
+        (!event || run.event === event) &&
+        (!status || run.status === status)
+    );
+  }
+
+  function renderWorkflowRuns() {
+    const runs = filteredWorkflowRuns();
+    const totalPages = Math.max(Math.ceil(runs.length / RUNS_PER_PAGE), 1);
+    runsState.page = Math.min(runsState.page, totalPages);
+    const start = (runsState.page - 1) * RUNS_PER_PAGE;
+    const pageRuns = runs.slice(start, start + RUNS_PER_PAGE);
+    els.workflowRunsBody.textContent = "";
+
+    if (!runs.length) {
+      const message = runsState.data.length
+        ? "Nenhuma execução corresponde aos filtros."
+        : "Nenhuma execução dentro da retenção.";
+      appendWorkflowRunState(message);
+      els.workflowRunsMessage.textContent = message;
+      els.workflowPagination.hidden = true;
+      return;
+    }
+
+    for (const run of pageRuns) {
+      const row = document.createElement("tr");
+      const repository = document.createElement("td");
+      repository.textContent = run.repository;
+
+      const workflow = document.createElement("td");
+      workflow.textContent = run.workflowName;
+
+      const title = document.createElement("td");
+      const titleText = document.createElement("span");
+      titleText.className = "workflow-run-title";
+      const url = safeWorkflowRunUrl(run.htmlUrl);
+      if (url) {
+        const link = document.createElement("a");
+        link.href = url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = run.displayTitle;
+        titleText.appendChild(link);
+      } else {
+        titleText.textContent = run.displayTitle;
+      }
+      title.appendChild(titleText);
+      if (run.headSha) {
+        const sha = document.createElement("span");
+        sha.className = "workflow-run-sha";
+        sha.textContent = run.headSha.slice(0, 12);
+        title.appendChild(sha);
+      }
+
+      const branch = document.createElement("td");
+      branch.textContent = run.headBranch || "Indisponível";
+
+      const event = document.createElement("td");
+      const eventName = document.createElement("span");
+      eventName.textContent = run.event;
+      event.appendChild(eventName);
+      const category = document.createElement("span");
+      category.className = "workflow-category";
+      category.dataset.category = run.category;
+      category.textContent = RUN_CATEGORY_LABELS[run.category] || run.category;
+      event.appendChild(category);
+
+      const status = document.createElement("td");
+      const statusBadge = document.createElement("span");
+      statusBadge.className = "workflow-status";
+      const tone = workflowStatusTone(run);
+      if (tone) statusBadge.dataset.tone = tone;
+      statusBadge.textContent = workflowStatusText(run);
+      status.appendChild(statusBadge);
+
+      const duration = document.createElement("td");
+      duration.textContent = formatDuration(run.activeDurationSeconds);
+      const billing = document.createElement("td");
+      billing.textContent = formatBillingMinutes(run);
+
+      row.append(
+        repository,
+        workflow,
+        title,
+        branch,
+        event,
+        status,
+        duration,
+        billing
+      );
+      els.workflowRunsBody.appendChild(row);
+    }
+
+    els.workflowRunsMessage.textContent = "";
+    els.workflowPagination.hidden = false;
+    els.workflowPageLabel.textContent = `Página ${runsState.page} de ${totalPages}`;
+    els.workflowPagePrevious.disabled = runsState.page === 1;
+    els.workflowPageNext.disabled = runsState.page === totalPages;
+  }
+
+  function populateWorkflowRunFilters() {
+    const unique = (items) => [...new Set(items)].sort((a, b) => a.localeCompare(b, "pt-BR"));
+    clearWorkflowRunOptions(
+      els.workflowRepositoryFilter,
+      "Todos",
+      unique(runsState.data.map((run) => run.repository)).map((value) => ({ value, label: value }))
+    );
+    clearWorkflowRunOptions(
+      els.workflowBranchFilter,
+      "Todas",
+      unique(runsState.data.map((run) => run.headBranch || "__none__")).map((value) => ({
+        value,
+        label: value === "__none__" ? "Sem branch" : value,
+      }))
+    );
+    clearWorkflowRunOptions(
+      els.workflowEventFilter,
+      "Todos",
+      unique(runsState.data.map((run) => run.event)).map((value) => ({ value, label: value }))
+    );
+    clearWorkflowRunOptions(
+      els.workflowStatusFilter,
+      "Todos",
+      unique(runsState.data.map((run) => run.status)).map((value) => ({
+        value,
+        label: RUN_STATUS_LABELS[value] || value,
+      }))
+    );
+  }
+
+  function setWorkflowRunFiltersDisabled(disabled) {
+    for (const select of [
+      els.workflowRepositoryFilter,
+      els.workflowBranchFilter,
+      els.workflowEventFilter,
+      els.workflowStatusFilter,
+    ]) {
+      select.disabled = disabled;
+    }
+  }
+
+  function renderWorkflowRunsUnavailable() {
+    runsState.data = [];
+    runsState.page = 1;
+    els.workflowRunsMeta.textContent = "Execuções indisponíveis";
+    els.workflowRunsMessage.textContent =
+      "Não foi possível carregar as execuções de workflows.";
+    appendWorkflowRunState(els.workflowRunsMessage.textContent);
+    els.workflowPagination.hidden = true;
+    setWorkflowRunFiltersDisabled(true);
+  }
+
+  function renderWorkflowRunsData(data) {
+    runsState.data = data.runs.slice().sort(workflowRunSort);
+    runsState.page = 1;
+    els.workflowRunsMeta.textContent = `Última sincronização: ${formatDate(
+      data.fetchedAt
+    )} · ${formatNumber(runsState.data.length)} execuções · ${data.organization}`;
+    setWorkflowRunFiltersDisabled(false);
+    populateWorkflowRunFilters();
+    renderWorkflowRuns();
+  }
+
+  async function loadWorkflowRuns(cacheKey) {
+    try {
+      const res = await fetch(`data/workflow-runs.json?t=${cacheKey}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (!isWorkflowRunsPayload(data)) throw new Error("Contrato inválido");
+      renderWorkflowRunsData(data);
+    } catch (_) {
+      renderWorkflowRunsUnavailable();
+    }
+  }
+
+  async function loadUsage(cacheKey) {
+    try {
+      const res = await fetch(`data/usage.json?t=${cacheKey}`, {
         cache: "no-store",
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -525,8 +910,6 @@
       els.metaLine.textContent = `Falha ao carregar dados: ${err.message}`;
       els.statusPill.dataset.status = "critical";
       els.statusLabel.textContent = "Erro";
-    } finally {
-      els.btnRefresh.disabled = false;
     }
   }
 
@@ -551,6 +934,42 @@
     setupSyncLink();
   }
 
-  els.btnRefresh.addEventListener("click", loadUsage);
-  loadUsage();
+  async function loadDashboard() {
+    els.btnRefresh.disabled = true;
+    const cacheKey = Date.now();
+    try {
+      await Promise.all([loadUsage(cacheKey), loadWorkflowRuns(cacheKey)]);
+    } finally {
+      els.btnRefresh.disabled = false;
+    }
+  }
+
+  function resetWorkflowRunPage() {
+    runsState.page = 1;
+    renderWorkflowRuns();
+  }
+
+  els.btnRefresh.addEventListener("click", loadDashboard);
+  for (const select of [
+    els.workflowRepositoryFilter,
+    els.workflowBranchFilter,
+    els.workflowEventFilter,
+    els.workflowStatusFilter,
+  ]) {
+    select.addEventListener("change", resetWorkflowRunPage);
+  }
+  els.workflowPagePrevious.addEventListener("click", () => {
+    if (runsState.page > 1) {
+      runsState.page -= 1;
+      renderWorkflowRuns();
+    }
+  });
+  els.workflowPageNext.addEventListener("click", () => {
+    const totalPages = Math.ceil(filteredWorkflowRuns().length / RUNS_PER_PAGE);
+    if (runsState.page < totalPages) {
+      runsState.page += 1;
+      renderWorkflowRuns();
+    }
+  });
+  loadDashboard();
 })();
